@@ -188,13 +188,12 @@ namespace JCarlos
                       if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(msg);
                     } catch (e) {}
                   }
-                  later.addEventListener('click', function () { send({ action: 'laterUpdate' }); box.remove(); });
+                  later.addEventListener('click', function () { box.remove(); });
                   now.addEventListener('click', function () {
+                    // The app asks for confirmation before it downloads and installs.
                     now.disabled = true;
-                    later.disabled = true;
-                    now.textContent = 'Updating…';
-                    t.textContent = 'Downloading and installing the update. The app will restart by itself.';
                     send({ action: 'installUpdate' });
+                    setTimeout(function () { now.disabled = false; }, 1500);
                   });
                   row.appendChild(later);
                   row.appendChild(now);
@@ -610,6 +609,12 @@ namespace JCarlos
 
         async Task InstallUpdateFromPageAsync()
         {
+            // Never update on an accidental click: ask first, with No as the default.
+            var ver = string.IsNullOrEmpty(LatestVersion) ? "the new version" : LatestVersion;
+            var confirm = MessageBox.Show(this,
+                "Update JCarlos to " + ver + " now?\n\nThe app will download the update and restart by itself.",
+                "JCarlos", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (confirm != DialogResult.Yes) return;
             if (string.IsNullOrEmpty(LatestDownloadUrl))
             {
                 var r = await FetchLatestAsync();

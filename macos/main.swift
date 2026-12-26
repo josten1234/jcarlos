@@ -97,13 +97,12 @@ let bridgeScript = """
           if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.player) window.webkit.messageHandlers.player.postMessage(msg);
         } catch (e) {}
       }
-      later.addEventListener('click', function () { send({ action: 'laterUpdate' }); box.remove(); });
+      later.addEventListener('click', function () { box.remove(); });
       now.addEventListener('click', function () {
+        // The app asks for confirmation before it downloads and installs.
         now.disabled = true;
-        later.disabled = true;
-        now.textContent = 'Updating…';
-        t.textContent = 'Downloading and installing the update. The app will restart by itself.';
         send({ action: 'installUpdate' });
+        setTimeout(function () { now.disabled = false; }, 1500);
       });
       row.appendChild(later);
       row.appendChild(now);
@@ -545,6 +544,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             sendUpdateStatus("JCarlos is up to date. You have version " + currentVersion() + ".")
             return
         }
+        // Never update on an accidental click: ask first, with Later as the default button.
+        let ver = latestVersion ?? "the new version"
+        let alert = NSAlert()
+        alert.messageText = "Update JCarlos to " + ver + " now?"
+        alert.informativeText = "The app will download the update and restart by itself."
+        alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: "Update and restart")
+        if alert.runModal() != .alertSecondButtonReturn { return }
         sendUpdateStatus("Downloading and installing the update…", busy: true)
         installUpdate(from: url)
     }
