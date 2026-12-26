@@ -1747,3 +1747,5 @@ select:focus,
 :root[data-role="artist"]:not([data-theme="apple"]) #studioNav,
 :root[data-role="admin"]:not([data-theme="apple"]) #studioNav,
 :root[data-role="admin"]:not([data-theme="apple"]) #adminNav { display: inline-block !important; }
+
+/* deploy-check 1798291081 */
