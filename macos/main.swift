@@ -6,7 +6,8 @@ let siteURL = URL(string: "https://jcarlos-i1l3.onrender.com/")!
 let repoLatestRelease = URL(string: "https://api.github.com/repos/josten1234/jcarlos/releases/latest")!
 let updateAssetName = "JCarlos-mac.zip"
 
-// Version helpers
+// ---------- Version helpers ----------
+
 func versionParts(_ s: String) -> [Int] {
     return s.split(separator: ".").map { Int($0) ?? 0 }
 }
@@ -25,7 +26,13 @@ func currentVersion() -> String {
     return (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.0.0"
 }
 
-// The script injected into every page: reads the site player and sends its state to the app.
+enum UpdateOutcome {
+    case upToDate(String)   // current version
+    case available(String)  // new version
+    case failed
+}
+
+// Script injected into every page: reads the site player and sends its state to the app.
 let bridgeScript = """
 (function () {
   function read() {
@@ -103,11 +110,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var artworkURL = ""
     var latestVersion: String?
     var latestDownloadURL: URL?
-    var updateMenuTitle = "Check for Updates…"
+
+    // Settings window controls
+    var settingsWindow: NSWindow?
+    var settingsVersion: NSTextField?
+    var autoCheckBox: NSButton?
+    var rememberBox: NSButton?
+    var checkButton: NSButton?
+    var updateNowButton: NSButton?
+    var settingsStatus: NSTextField?
 
     // ---------- App start ----------
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: [
+            "autoUpdateCheck": true,
+            "rememberTrack": true,
+        ])
+
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.mediaTypesRequiringUserActionForPlayback = []
@@ -152,14 +172,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { window.makeKeyAndOrderFront(nil) }
+        if !flag && window != nil { window.makeKeyAndOrderFront(nil) }
         return true
     }
 
     func loadSite() {
         var url = siteURL
         // Continue with the last played track, like a music app remembers your place.
-        if let last = UserDefaults.standard.string(forKey: "lastTrack"), !last.isEmpty,
+        if UserDefaults.standard.bool(forKey: "rememberTrack"),
+           let last = UserDefaults.standard.string(forKey: "lastTrack"), !last.isEmpty,
            var comps = URLComponents(url: siteURL, resolvingAgainstBaseURL: false) {
             comps.queryItems = [URLQueryItem(name: "track", value: last)]
             if let u = comps.url { url = u }
@@ -210,14 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    func togglePlayPause() {
-        if state.hasPlayer && !state.title.isEmpty && state.title != "No track selected" {
-            runJS("window.__jc && window.__jc.toggle()")
-        } else {
-            runJS("window.__jc && window.__jc.toggle()")
-        }
-    }
-
+    func togglePlayPause() { runJS("window.__jc && window.__jc.toggle()") }
     func nextTrack() { runJS("window.__jc && window.__jc.next()") }
     func previousTrack() { runJS("window.__jc && window.__jc.prev()") }
     func seek(to seconds: Double) {
@@ -318,7 +332,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func dockPlayPause() { togglePlayPause() }
     @objc func dockNext() { nextTrack() }
     @objc func dockPrev() { previousTrack() }
-    @objc func dockShow() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    @objc func dockShow() {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     // ---------- Menus ----------
 
@@ -328,7 +345,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func menuPlayPause() { togglePlayPause() }
     @objc func menuNext() { nextTrack() }
     @objc func menuPrev() { previousTrack() }
-    @objc func menuCheckUpdates() { checkForUpdates(userInitiated: true) }
+    @objc func openSettings() {
+        if settingsWindow == nil { buildSettingsWindow() }
+        settingsVersion?.stringValue = "JCarlos version " + currentVersion()
+        autoCheckBox?.state = UserDefaults.standard.bool(forKey: "autoUpdateCheck") ? .on : .off
+        rememberBox?.state = UserDefaults.standard.bool(forKey: "rememberTrack") ? .on : .off
+        settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     func buildMenu() {
         let main = NSMenu()
@@ -342,9 +366,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
-        let updates = NSMenuItem(title: updateMenuTitle, action: #selector(menuCheckUpdates), keyEquivalent: "")
-        updates.target = self
-        appMenu.addItem(updates)
+        appMenu.addItem(.separator())
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
         appMenu.addItem(.separator())
         appMenu.addItem(
             withTitle: "Hide JCarlos",
@@ -406,18 +431,124 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         NSApp.mainMenu = main
     }
 
-    // ---------- Updates (download, replace, relaunch) ----------
+    // ---------- Settings window ----------
+
+    func buildSettingsWindow() {
+        let w = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 360),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        w.title = "Settings"
+        w.isReleasedWhenClosed = false
+        w.center()
+        w.setFrameAutosaveName("JCarloSettingsWindow")
+
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 22, left: 24, bottom: 22, right: 24)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        if let content = w.contentView {
+            content.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+                stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+                stack.topAnchor.constraint(equalTo: content.topAnchor),
+                stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor),
+            ])
+        }
+
+        // Updates section
+        let updatesTitle = NSTextField(labelWithString: "Updates")
+        updatesTitle.font = NSFont.boldSystemFont(ofSize: 13)
+        stack.addArrangedSubview(updatesTitle)
+
+        let version = NSTextField(labelWithString: "JCarlos version " + currentVersion())
+        settingsVersion = version
+        stack.addArrangedSubview(version)
+
+        let autoBox = NSButton(
+            checkboxWithTitle: "Check for updates automatically",
+            target: self,
+            action: #selector(toggleAutoCheck)
+        )
+        autoBox.state = UserDefaults.standard.bool(forKey: "autoUpdateCheck") ? .on : .off
+        autoCheckBox = autoBox
+        stack.addArrangedSubview(autoBox)
+
+        let check = NSButton(title: "Check for Updates", target: self, action: #selector(checkFromSettings))
+        check.bezelStyle = .rounded
+        checkButton = check
+        stack.addArrangedSubview(check)
+
+        let status = NSTextField(wrappingLabelWithString: "")
+        status.font = NSFont.systemFont(ofSize: 12)
+        status.textColor = .secondaryLabelColor
+        status.preferredMaxLayoutWidth = 380
+        settingsStatus = status
+        stack.addArrangedSubview(status)
+
+        let updateNow = NSButton(title: "Update Now", target: self, action: #selector(updateNowFromSettings))
+        updateNow.bezelStyle = .rounded
+        updateNow.isHidden = true
+        updateNowButton = updateNow
+        stack.addArrangedSubview(updateNow)
+
+        // Separator
+        let sep = NSBox()
+        sep.boxType = .separator
+        sep.translatesAutoresizingMaskIntoConstraints = false
+        sep.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        stack.addArrangedSubview(sep)
+        stack.setCustomSpacing(16, after: sep)
+
+        // Playback section
+        let playbackTitle = NSTextField(labelWithString: "Playback")
+        playbackTitle.font = NSFont.boldSystemFont(ofSize: 13)
+        stack.addArrangedSubview(playbackTitle)
+
+        let remember = NSButton(
+            checkboxWithTitle: "Remember the last played track",
+            target: self,
+            action: #selector(toggleRememberTrack)
+        )
+        remember.state = UserDefaults.standard.bool(forKey: "rememberTrack") ? .on : .off
+        rememberBox = remember
+        stack.addArrangedSubview(remember)
+
+        settingsWindow = w
+    }
+
+    @objc func toggleAutoCheck() {
+        UserDefaults.standard.set(autoCheckBox?.state == .on, forKey: "autoUpdateCheck")
+    }
+
+    @objc func toggleRememberTrack() {
+        UserDefaults.standard.set(rememberBox?.state == .on, forKey: "rememberTrack")
+    }
+
+    // ---------- Updates (check, download, replace, relaunch) ----------
 
     func autoCheckForUpdates() {
         let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "autoUpdateCheck") else { return }
         let last = defaults.double(forKey: "lastUpdateCheck")
         let now = Date().timeIntervalSince1970
         if now - last < 24 * 3600 { return }
         defaults.set(now, forKey: "lastUpdateCheck")
-        checkForUpdates(userInitiated: false)
+        fetchLatestRelease { [weak self] outcome in
+            guard let self = self else { return }
+            if case .available(let remote) = outcome,
+               UserDefaults.standard.string(forKey: "skippedVersion") != remote {
+                self.promptUpdate(remote: remote, current: currentVersion())
+            }
+        }
     }
 
-    func checkForUpdates(userInitiated: Bool) {
+    func fetchLatestRelease(completion: @escaping (UpdateOutcome) -> Void) {
         var req = URLRequest(url: repoLatestRelease)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("JCarlosApp", forHTTPHeaderField: "User-Agent")
@@ -429,7 +560,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let tag = json["tag_name"] as? String
                 else {
-                    if userInitiated { self.showInfo("Could not check for updates. Check your internet and try again.") }
+                    completion(.failed)
                     return
                 }
                 let remote = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
@@ -443,13 +574,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 self.latestDownloadURL = assetURL
                 let cur = currentVersion()
                 if isNewerVersion(remote, than: cur) && assetURL != nil {
-                    if !userInitiated && UserDefaults.standard.string(forKey: "skippedVersion") == remote { return }
-                    self.promptUpdate(remote: remote, current: cur)
-                } else if userInitiated {
-                    self.showInfo("JCarlos is up to date.\nYou have version " + cur + ".")
+                    completion(.available(remote))
+                } else {
+                    completion(.upToDate(cur))
                 }
             }
         }.resume()
+    }
+
+    @objc func checkFromSettings() {
+        settingsStatus?.stringValue = "Checking for updates…"
+        updateNowButton?.isHidden = true
+        checkButton?.isEnabled = false
+        fetchLatestRelease { [weak self] outcome in
+            guard let self = self else { return }
+            self.checkButton?.isEnabled = true
+            switch outcome {
+            case .upToDate(let cur):
+                self.settingsStatus?.stringValue = "JCarlos is up to date. You have version " + cur + "."
+            case .available(let remote):
+                self.settingsStatus?.stringValue =
+                    "JCarlos " + remote + " is available. You have version " + currentVersion() + "."
+                self.updateNowButton?.isHidden = false
+                self.updateNowButton?.isEnabled = true
+            case .failed:
+                self.settingsStatus?.stringValue = "Could not check for updates. Check your internet and try again."
+            }
+        }
+    }
+
+    @objc func updateNowFromSettings() {
+        guard let url = latestDownloadURL else { return }
+        updateNowButton?.isEnabled = false
+        settingsStatus?.stringValue = "Downloading and installing the update…"
+        installUpdate(from: url)
     }
 
     func promptUpdate(remote: String, current: String) {
@@ -460,19 +618,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         alert.addButton(withTitle: "Later")
         if alert.runModal() == .alertFirstButtonReturn {
             if let url = latestDownloadURL {
+                settingsStatus?.stringValue = "Downloading and installing the update…"
                 installUpdate(from: url)
             }
         } else {
             UserDefaults.standard.set(remote, forKey: "skippedVersion")
         }
-    }
-
-    func showInfo(_ text: String) {
-        let alert = NSAlert()
-        alert.messageText = "JCarlos"
-        alert.informativeText = text
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
     }
 
     func installUpdate(from url: URL) {
@@ -481,7 +632,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         URLSession.shared.downloadTask(with: url) { [weak self] tempURL, _, error in
             guard let self = self else { return }
             guard let tempURL = tempURL, error == nil else {
-                DispatchQueue.main.async { self.showInfo("The update download failed. Check your internet and try again.") }
+                DispatchQueue.main.async {
+                    self.settingsStatus?.stringValue = "The update download failed. Check your internet and try again."
+                    self.updateNowButton?.isEnabled = true
+                }
                 return
             }
             do {
@@ -514,7 +668,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.showInfo("The update could not be installed. Move JCarlos to your Applications folder and try again.")
+                    self.settingsStatus?.stringValue =
+                        "The update could not be installed. Move JCarlos to your Applications folder and try again."
+                    self.updateNowButton?.isEnabled = true
                 }
             }
         }.resume()
