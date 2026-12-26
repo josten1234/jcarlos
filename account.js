@@ -48,6 +48,85 @@
         location.href = "/login.html";
       });
     }
+
+    // Account popup card: click the profile to open a small menu.
+    const account = document.getElementById("account");
+    const profile = account ? account.querySelector(".account-profile") : null;
+    if (account && profile) {
+      const closeMenu = () => {
+        const m = account.querySelector(".account-menu");
+        if (m) m.hidden = true;
+      };
+      profile.addEventListener("click", (e) => {
+        e.preventDefault();
+        let menu = account.querySelector(".account-menu");
+        if (menu) {
+          menu.hidden = !menu.hidden;
+          return;
+        }
+        menu = document.createElement("div");
+        menu.className = "account-menu";
+        menu.setAttribute("role", "menu");
+        const u = state.user || {};
+        const displayName = u.display_name || u.username || "Account";
+        const initial = displayName.trim().charAt(0).toUpperCase() || "?";
+        const head = document.createElement("div");
+        head.className = "account-menu-head";
+        const gear = document.createElement("a");
+        gear.className = "account-menu-gear";
+        gear.href = "/settings.html";
+        gear.title = "Settings";
+        gear.setAttribute("aria-label", "Settings");
+        gear.innerHTML =
+          '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.7 7.7 0 0 0-1.7-1L15 3h-4l-.3 2.6a7.7 7.7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.8 7.8 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.7 7.7 0 0 0 1.7 1L11 21h4l.3-2.6a7.7 7.7 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg>';
+        let av;
+        if (u.avatar_url) {
+          av = document.createElement("img");
+          av.className = "account-menu-avatar";
+          av.src = u.avatar_url;
+          av.alt = "";
+        } else {
+          av = document.createElement("span");
+          av.className = "account-menu-avatar avatar-fallback";
+          av.textContent = initial;
+        }
+        const name = document.createElement("p");
+        name.className = "account-menu-name";
+        name.textContent = displayName;
+        head.append(gear, av, name);
+        menu.appendChild(head);
+        const link = (href, label) => {
+          const a = document.createElement("a");
+          a.href = href;
+          a.textContent = label;
+          a.setAttribute("role", "menuitem");
+          menu.appendChild(a);
+        };
+        link("/profile.html", "View Profile");
+        link("/settings.html", "Settings");
+        if (u.role === "artist" || u.role === "admin") link("/upload.html", "Studio");
+        if (u.role === "admin") link("/admin.html", "Admin");
+        const logout = document.createElement("button");
+        logout.type = "button";
+        logout.textContent = "Log out";
+        logout.setAttribute("role", "menuitem");
+        logout.addEventListener("click", async () => {
+          try {
+            await fetch("/api/logout", { method: "POST" });
+          } catch (err) {}
+          location.href = "/login.html";
+        });
+        menu.appendChild(logout);
+        account.appendChild(menu);
+      });
+      document.addEventListener("click", (e) => {
+        const m = account.querySelector(".account-menu");
+        if (m && !m.hidden && !account.contains(e.target)) closeMenu();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeMenu();
+      });
+    }
   });
 
   // In-page dialog, because the Preview browser blocks window.prompt() and window.confirm().
