@@ -58,6 +58,8 @@
         if (m) m.hidden = true;
       };
       profile.addEventListener("click", (e) => {
+        // Only the Apple theme uses the popup card. Other themes go to the profile page as before.
+        if (!isAppleTheme()) return;
         e.preventDefault();
         let menu = account.querySelector(".account-menu");
         if (menu) {
@@ -127,6 +129,15 @@
       });
     }
   });
+
+  function isAppleTheme() {
+    if (document.documentElement.dataset.theme === "apple") return true;
+    try {
+      return localStorage.getItem("jcarlos_theme") === "apple";
+    } catch (e) {
+      return false;
+    }
+  }
 
   // In-page dialog, because the Preview browser blocks window.prompt() and window.confirm().
   function dialog(opts) {
