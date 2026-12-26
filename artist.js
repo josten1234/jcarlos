@@ -43,6 +43,37 @@ function render(data) {
     fallback.textContent = name.trim().charAt(0).toUpperCase();
   }
 
+  // Albums made by this artist, with a cover from the first song in each album.
+  const albumsSection = $("albumsSection");
+  const albumsEl = $("artistAlbums");
+  const albums = data.albums || [];
+  if (albumsSection && albumsEl) {
+    albumsEl.innerHTML = "";
+    if (albums.length === 0) {
+      albumsSection.hidden = true;
+    } else {
+      albumsSection.hidden = false;
+      albums.forEach((album) => {
+        const albumTracks = tracks.filter((t) => t.albumId === album.id);
+        const card = document.createElement("div");
+        card.className = "album-card";
+        const cover = document.createElement("div");
+        cover.className = "album-cover";
+        cover.style.cssText = albumTracks.length
+          ? coverStyle(albumTracks[0])
+          : "background: linear-gradient(135deg, #3a1f66, #1b1830)";
+        const name = document.createElement("p");
+        name.className = "album-name";
+        name.textContent = album.name;
+        const count = document.createElement("p");
+        count.className = "album-count";
+        count.textContent = albumTracks.length + (albumTracks.length === 1 ? " track" : " tracks");
+        card.append(cover, name, count);
+        albumsEl.appendChild(card);
+      });
+    }
+  }
+
   const list = $("artistTracks");
   const msg = $("artistMsg");
   list.innerHTML = "";

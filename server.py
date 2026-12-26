@@ -95,6 +95,7 @@ AVATAR_BUCKET = "avatars"
 TRACKS_KEY = "data/tracks.json"
 LIKES_KEY = "data/likes.json"
 PLAYLISTS_KEY = "data/playlists.json"
+ALBUMS_KEY = "data/albums.json"
 SIGNUP_KEY = "data/signup.json"
 MAX_JSON = 10_000
 MAX_UPLOAD_JSON = 75_000_000
@@ -342,6 +343,15 @@ def write_tracks(tracks):
     return storage_upload(MUSIC_BUCKET, TRACKS_KEY, json.dumps(tracks).encode("utf-8"), "application/json")
 
 
+def read_albums():
+    data = read_doc(ALBUMS_KEY, [])
+    return data if isinstance(data, list) else []
+
+
+def write_albums(albums):
+    return write_doc(ALBUMS_KEY, albums)
+
+
 def read_doc(key, default):
     status, raw = storage_download(MUSIC_BUCKET, key)
     if status != 200:
@@ -482,6 +492,8 @@ def public_track(track, viewer, liked_ids=frozenset(), verified=None, like_count
         "verified": bool(primary and primary["verified"]),
         "artists": artists,
         "likes": int((like_counts or {}).get(track["id"], 0)),
+        "albumId": track.get("albumId") or "",
+        "albumName": track.get("albumName") or "",
         "genre": track.get("genre") or "",
         "cover": track.get("cover") or GRADIENTS[0],
         "coverUrl": f"/cover/{track['id']}" if track.get("coverPath") else None,
@@ -870,6 +882,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(503, {"error": CONFIG_ERROR})
             return self.api_get_artist(user, artist_match.group(1))
 
+        if path == "/api/albums":
+            user = self.current_user()
+            if not user:
+                return self.send_json(401, {"error": "Not logged in"})
+            if not is_configured():
+                return self.send_json(503, {"error": CONFIG_ERROR})
+            with _tracks_lock:
+                albums = read_albums()
+            return self.send_json(200, {"albums": albums})
+
         if path == "/api/playlists":
             user = self.current_user()
             if not user:
@@ -1008,6 +1030,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "Only artists can upload music."})
             return self.api_create_track(user)
 
+        if path == "/api/albums":
+            if user["role"] not in ("artist", "admin"):
+                return self.send_json(403, {"error": "Only artists can make albums."})
+            return self.api_create_album(user)
+
         if path == "/api/playlists":
             return self.api_create_playlist(user)
 
@@ -1067,6 +1094,10 @@ class Handler(BaseHTTPRequestHandler):
         track_match = re.fullmatch(r"/api/tracks/([A-Za-z0-9_-]+)", path)
         if track_match:
             return self.api_delete_track(user, track_match.group(1))
+
+        album_match = re.fullmatch(r"/api/albums/([A-Za-z0-9_-]+)", path)
+        if album_match:
+            return self.api_delete_album(user, album_match.group(1))
 
         playlist_match = re.fullmatch(r"/api/playlists/([A-Za-z0-9_-]+)", path)
         if playlist_match:
@@ -1528,6 +1559,15 @@ class Handler(BaseHTTPRequestHandler):
             if len(cover) > MAX_IMAGE_BYTES:
                 return self.send_json(400, {"error": "Cover image must be 2 MB or smaller."})
 
+        album = None
+        album_id = str(data.get("albumId") or "").strip()
+        if album_id:
+            album = next((a for a in read_albums() if a.get("id") == album_id), None)
+            if not album:
+                return self.send_json(400, {"error": "That album was not found."})
+            if album.get("artist") != user["username"] and user["role"] != "admin":
+                return self.send_json(403, {"error": "You can only add tracks to your own albums."})
+
         with _tracks_lock:
             tracks = read_tracks()
             if tracks is None:
@@ -1549,6 +1589,8 @@ class Handler(BaseHTTPRequestHandler):
                 "artist": user["username"],
                 "artistName": user.get("display_name") or user["username"],
                 "artists": [{"username": user["username"], "name": user.get("display_name") or user["username"]}],
+                "albumId": album["id"] if album else "",
+                "albumName": (album.get("name") or "") if album else "",
                 "genre": genre,
                 "cover": GRADIENTS[secrets.randbelow(len(GRADIENTS))],
                 "coverPath": cover_path,
@@ -1601,6 +1643,56 @@ class Handler(BaseHTTPRequestHandler):
             storage_delete(MUSIC_BUCKET, track["coverPath"])
         return self.send_json(200, {"ok": True})
 
+
+    # ---------- API: albums ----------
+
+    def api_create_album(self, user):
+        data = self.read_json()
+        name = str(data.get("name") or "").strip()
+        if not name:
+            return self.send_json(400, {"error": "Enter an album name."})
+        if len(name) > 60:
+            return self.send_json(400, {"error": "Album name must be 60 characters or fewer."})
+        with _tracks_lock:
+            albums = read_albums()
+            if any(
+                a.get("artist") == user["username"] and (a.get("name") or "").lower() == name.lower()
+                for a in albums
+            ):
+                return self.send_json(400, {"error": "You already have an album with that name."})
+            album = {
+                "id": secrets.token_hex(6),
+                "name": name,
+                "artist": user["username"],
+                "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+            albums.append(album)
+            if not write_albums(albums):
+                return self.send_json(502, {"error": "Could not save the album."})
+        return self.send_json(201, {"album": album})
+
+    def api_delete_album(self, user, album_id):
+        with _tracks_lock:
+            albums = read_albums()
+            album = next((a for a in albums if a.get("id") == album_id), None)
+            if not album:
+                return self.send_json(404, {"error": "Album not found."})
+            if album.get("artist") != user["username"] and user["role"] != "admin":
+                return self.send_json(403, {"error": "You can only delete your own albums."})
+            albums = [a for a in albums if a.get("id") != album_id]
+            if not write_albums(albums):
+                return self.send_json(502, {"error": "Could not save the album list."})
+            tracks = read_tracks()
+            if tracks is not None:
+                changed = False
+                for t in tracks:
+                    if t.get("albumId") == album_id:
+                        t["albumId"] = ""
+                        t["albumName"] = ""
+                        changed = True
+                if changed:
+                    write_tracks(tracks)
+        return self.send_json(200, {"ok": True})
 
     # ---------- API: likes, stats, artist ----------
 
@@ -1673,7 +1765,10 @@ class Handler(BaseHTTPRequestHandler):
             for t in tracks
             if is_track_artist(t, username)
         ]
-        return self.send_json(200, {"artist": profile, "tracks": artist_tracks})
+        artist_albums = [
+            a for a in read_albums() if (a.get("artist") or "").lower() == username.lower()
+        ]
+        return self.send_json(200, {"artist": profile, "tracks": artist_tracks, "albums": artist_albums})
 
     # ---------- API: edit track ----------
 
@@ -1738,6 +1833,19 @@ class Handler(BaseHTTPRequestHandler):
                 track["artists"] = resolved
                 track["artist"] = resolved[0]["username"]
                 track["artistName"] = resolved[0]["name"]
+            if "albumId" in data:
+                album_id = str(data.get("albumId") or "").strip()
+                if album_id:
+                    album = next((a for a in read_albums() if a.get("id") == album_id), None)
+                    if not album:
+                        return self.send_json(400, {"error": "That album was not found."})
+                    if user["role"] != "admin" and album.get("artist") != user["username"]:
+                        return self.send_json(403, {"error": "You can only add tracks to your own albums."})
+                    track["albumId"] = album["id"]
+                    track["albumName"] = album.get("name") or "Album"
+                else:
+                    track["albumId"] = ""
+                    track["albumName"] = ""
             if "title" in data:
                 title = str(data.get("title") or "").strip()
                 if not title:

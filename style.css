@@ -1386,3 +1386,9 @@ select:focus,
 :root[data-theme="apple"] .play-btn,
 :root[data-theme="apple"] .play-btn:hover { background: #fa2d48; color: #ffffff; }
 :root[data-theme="apple"] .btn-primary { box-shadow: 0 6px 18px rgba(250, 45, 72, 0.28); }
+/* Albums on the artist page */
+.album-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.album-card { background: var(--well); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.album-cover { aspect-ratio: 1 / 1; border-radius: 10px; margin-bottom: 8px; }
+.album-name { margin: 0 0 2px; font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
+.album-count { margin: 0; color: var(--muted); font-size: 0.82rem; }

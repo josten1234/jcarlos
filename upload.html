@@ -41,35 +41,59 @@
 
   <main class="admin-main">
     <section class="admin-panel">
-      <h1>Upload a track</h1>
-      <p class="panel-text">Add your own music. It shows up in the track list for every logged-in listener. Audio: WAV, MP3, M4A, OGG, WebM or FLAC, up to 50 MB. Cover image (optional): PNG, JPEG, WebP or GIF, up to 2 MB.</p>
+      <h1>Upload tracks</h1>
+      <p class="panel-text">Add your own music. It shows up in the track list for every logged-in listener. Audio: WAV, MP3, M4A, OGG, WebM or FLAC, up to 50 MB each. You can choose several files at once: each song is then named after its file. With one file, the Title below is used. Cover image (optional): PNG, JPEG, WebP or GIF, up to 2 MB; it is used for every track in this upload.</p>
       <form id="uploadForm" class="upload-form" novalidate>
         <div class="upload-row">
           <label class="field">
-            <span>Title</span>
-            <input id="trackTitle" type="text" maxlength="100" placeholder="Track title" required />
+            <span>Title (for one file; empty = file name)</span>
+            <input id="trackTitle" type="text" maxlength="100" placeholder="Track title" />
           </label>
           <label class="field">
             <span>Genre</span>
             <input id="trackGenre" type="text" maxlength="40" placeholder="e.g. Synthwave" />
           </label>
         </div>
+        <div class="upload-row">
+          <label class="field">
+            <span>Album (optional)</span>
+            <select id="albumSelect" class="role-select"></select>
+          </label>
+          <label class="field">
+            <span>Or make a new album (optional)</span>
+            <input id="newAlbumName" type="text" maxlength="60" placeholder="New album name" />
+          </label>
+        </div>
         <label class="field">
-          <span>Audio file</span>
-          <input id="trackAudio" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.flac" required />
+          <span>Audio files (one or more)</span>
+          <input id="trackAudio" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.flac" multiple required />
         </label>
         <label class="field">
           <span>Cover image (optional)</span>
           <input id="trackCover" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
         </label>
-        <button class="btn-primary" id="uploadBtn" type="submit">Upload track</button>
+        <button class="btn-primary" id="uploadBtn" type="submit">Upload tracks</button>
       </form>
       <p class="form-msg" id="uploadMsg" role="status"></p>
     </section>
 
     <section class="admin-panel">
+      <h2>Your albums</h2>
+      <p class="panel-text">Make an album, then pick it when you upload tracks. Deleting an album keeps its tracks on the site; they just leave the album.</p>
+      <form id="albumForm" class="create-form" novalidate>
+        <label class="field">
+          <span>New album name</span>
+          <input id="albumName" type="text" maxlength="60" placeholder="e.g. Late nights" required />
+        </label>
+        <button class="btn-primary" id="albumCreateBtn" type="submit">Create album</button>
+      </form>
+      <p class="form-msg" id="albumMsg" role="status"></p>
+      <ul class="studio-list" id="albumList"></ul>
+    </section>
+
+    <section class="admin-panel">
       <h2>Your tracks</h2>
-      <p class="panel-text">These are the tracks you uploaded. Edit a track to change its title, genre or cover. The line under each title shows how many listeners started the track and how many played it to the end.</p>
+      <p class="panel-text">These are the tracks you uploaded. Edit a track to change its title, genre, album or cover. The line under each title shows how many listeners started the track and how many played it to the end.</p>
       <ul class="studio-list" id="myTracks"></ul>
       <p class="empty-note" id="myTracksMsg" hidden></p>
     </section>
