@@ -74,9 +74,29 @@ a { color: inherit; text-decoration: none; }
   box-shadow: 0 2px 12px rgba(179, 136, 255, 0.45);
 }
 
-.nav { display: flex; gap: 22px; color: var(--muted); font-size: 0.95rem; margin-left: auto; }
-.nav a:hover, .nav a[aria-current="page"] { color: var(--text); }
-.nav a[aria-current="page"] { font-weight: 600; }
+/* One bubble for all page links */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--well);
+}
+.nav a {
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.93rem;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.nav a[hidden] { display: none; }
+.nav a:hover { color: var(--text); background: var(--hover-tint); }
+.nav a[aria-current="page"] { color: var(--text); background: var(--chip); font-weight: 600; }
 
 /* Hero */
 .hero {

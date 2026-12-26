@@ -8,8 +8,6 @@
     const avatar = el("accountAvatar");
     const fallback = el("accountAvatarFallback");
     const name = el("accountUser");
-    const studio = el("studioLink");
-    const admin = el("adminLink");
     if (avatar) {
       if (user.avatar_url) {
         avatar.src = user.avatar_url;
@@ -27,8 +25,6 @@
       name.textContent = user.display_name || user.username;
       if (user.verified) name.insertAdjacentHTML("beforeend", verifiedBadgeHtml());
     }
-    if (studio) studio.hidden = !(user.role === "artist" || user.role === "admin");
-    if (admin) admin.hidden = user.role !== "admin";
   }
 
   async function refresh() {

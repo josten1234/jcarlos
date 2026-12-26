@@ -1,6 +1,6 @@
 // Minimal service worker so the site can be installed as an app on a phone.
 // Pages always load from the server; only the app shell is kept as a fallback.
-const CACHE = "jcarlos-shell-v6";
+const CACHE = "jcarlos-shell-v7";
 const SHELL = ["/login.html", "/style.css", "/login.js", "/manifest.webmanifest", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {
