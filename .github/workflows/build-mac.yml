@@ -2,9 +2,7 @@ name: Build Mac app
 
 on:
   push:
-    paths:
-      - "macos/**"
-      - ".github/workflows/build-mac.yml"
+    branches: [main]
   workflow_dispatch:
 
 permissions:
