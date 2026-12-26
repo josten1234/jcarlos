@@ -36,6 +36,15 @@ const playIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="t
 const pauseIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
 const heartIcon = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 20.3 4.5 13a4.7 4.7 0 0 1 0-6.7 4.7 4.7 0 0 1 6.7 0l.8.8.8-.8a4.7 4.7 0 0 1 6.7 6.7z"/></svg>';
 
+function sitePrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem("jcarlos_prefs") || "{}");
+    return { rememberTrack: p.rememberTrack !== false, autoplayNext: p.autoplayNext !== false };
+  } catch (err) {
+    return { rememberTrack: true, autoplayNext: true };
+  }
+}
+
 function fmt(sec) {
   if (!isFinite(sec) || sec < 0) return "0:00";
   const m = Math.floor(sec / 60);
@@ -247,6 +256,7 @@ function loadTrack(id, keepQueue) {
   if (!track) return;
   if (!keepQueue) queue = buildQueue();
   currentId = id;
+  try { localStorage.setItem("jcarlos_last_track", id); } catch (err) {}
   audio.src = "/media/" + id;
   playerTitle.textContent = track.title;
   playerArtist.textContent = (track.artistName || track.artist) + " · " + (track.genre || "Music");
@@ -293,7 +303,8 @@ audio.addEventListener("play", syncState);
 audio.addEventListener("pause", syncState);
 audio.addEventListener("ended", () => {
   if (currentId) sendStat(currentId, "complete");
-  step(1);
+  if (sitePrefs().autoplayNext) step(1);
+  else syncState();
 });
 audio.addEventListener("loadedmetadata", () => {
   durTime.textContent = fmt(audio.duration);
@@ -444,6 +455,12 @@ async function init() {
   const trackId = params.get("track");
   if (playlistId) await startPlaylist(playlistId);
   else if (trackId && trackById(trackId)) loadTrack(trackId);
+  else if (sitePrefs().rememberTrack) {
+    try {
+      const last = localStorage.getItem("jcarlos_last_track");
+      if (last && trackById(last)) loadTrack(last);
+    } catch (err) {}
+  }
 }
 
 init();

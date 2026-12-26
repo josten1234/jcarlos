@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Settings — JCarlos</title>
+  <meta name="theme-color" content="#0c0b12" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="JCarlos" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="admin-page">
+  <header class="site-header">
+    <a class="logo" href="/index.html">
+      <img class="logo-mark" src="/logo.svg" alt="" />
+      JCarlos
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html">Music</a>
+      <a href="/playlists.html">Playlists</a>
+      <a href="/upload.html" id="studioNav" hidden>Studio</a>
+      <a href="/admin.html" id="adminNav" hidden>Admin</a>
+      <a href="/settings.html" aria-current="page">Settings</a>
+    </nav>
+    <div class="account" id="account">
+      <a class="account-profile" href="/profile.html" title="Your profile">
+        <img class="avatar" id="accountAvatar" alt="" hidden />
+        <span class="avatar avatar-fallback" id="accountAvatarFallback" hidden></span>
+        <span class="account-user" id="accountUser"></span>
+      </a>
+      <a class="account-link" id="studioLink" href="/upload.html" hidden>Studio</a>
+      <a class="account-link" id="adminLink" href="/admin.html" hidden>Admin</a>
+      <button class="account-link" id="logoutBtn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main class="admin-main profile-main">
+    <section class="admin-panel">
+      <h1>Settings</h1>
+      <p class="panel-text">Player options for this browser on this device.</p>
+      <label class="check-row">
+        <input type="checkbox" id="rememberTrack" checked />
+        <span>Remember the last played track</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="autoplayNext" checked />
+        <span>Continue to the next track automatically</span>
+      </label>
+      <p class="panel-text small-note" id="prefsMsg" role="status"></p>
+    </section>
+
+    <section class="admin-panel">
+      <h2>Apps</h2>
+      <p class="panel-text">Install JCarlos on your computer for media keys, tray menu and Control Center controls. The apps update themselves.</p>
+      <div class="app-list">
+        <div class="app-item">
+          <div class="app-info">
+            <strong>Windows</strong>
+            <span class="panel-text small-note" id="winInfo">Checking…</span>
+          </div>
+          <a class="btn-primary btn-app" id="winLink" href="#" hidden>Download</a>
+        </div>
+        <div class="app-item">
+          <div class="app-info">
+            <strong>Mac</strong>
+            <span class="panel-text small-note" id="macInfo">Checking…</span>
+          </div>
+          <a class="btn-primary btn-app" id="macLink" href="#" hidden>Download</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="admin-panel">
+      <h2>Account</h2>
+      <p class="panel-text">Change your name, photo, bio or password.</p>
+      <a class="btn-secondary" href="/profile.html">Open profile</a>
+    </section>
+  </main>
+
+  <script src="account.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

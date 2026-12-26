@@ -445,6 +445,44 @@ def bootstrap_admin():
         print("Could not create admin account:", status, sb_message(data, "unknown error"), flush=True)
 
 
+_apps_cache = {"time": 0.0, "data": {}}
+
+
+def latest_app_assets():
+    """Latest Mac and Windows app download links from GitHub releases (cached 10 minutes)."""
+    now = time.time()
+    if _apps_cache["data"] and now - _apps_cache["time"] < 600:
+        return _apps_cache["data"]
+    url = "https://api.github.com/repos/josten1234/jcarlos/releases?per_page=20"
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "JCarlosSite", "Accept": "application/vnd.github+json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            releases = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return _apps_cache["data"]
+    found = {}
+    for rel in releases if isinstance(releases, list) else []:
+        tag = rel.get("tag_name") or ""
+        version = tag[1:] if tag.startswith("v") else tag
+        for asset in rel.get("assets") or []:
+            name = asset.get("name") or ""
+            key = "mac" if name == "JCarlos-mac.zip" else "win" if name == "JCarlos-win.zip" else ""
+            if key and key not in found:
+                found[key] = {
+                    "version": version,
+                    "url": asset.get("browser_download_url") or "",
+                    "size": asset.get("size") or 0,
+                }
+        if "mac" in found and "win" in found:
+            break
+    if found:
+        _apps_cache["time"] = now
+        _apps_cache["data"] = found
+    return found or _apps_cache["data"]
+
+
 def expand_playlist(p, tracks, viewer, liked_ids):
     by_id = {t["id"]: t for t in tracks}
     items = [
@@ -669,6 +707,12 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return self.send_json(401, {"error": "Not logged in"})
             return self.send_json(200, {"user": user})
+
+        if path == "/api/apps":
+            user = self.current_user()
+            if not user:
+                return self.send_json(401, {"error": "Not logged in"})
+            return self.send_json(200, {"apps": latest_app_assets()})
 
         if path in ("/", ""):
             return self.redirect("/index.html" if self.current_user() else "/login.html")
