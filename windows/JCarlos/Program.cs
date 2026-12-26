@@ -163,7 +163,6 @@ namespace JCarlos
 
         WebView2 web;
         NotifyIcon tray;
-        SettingsForm settingsForm;
         bool initialized;
         bool exiting;
         bool hasTrack;
@@ -190,7 +189,6 @@ namespace JCarlos
 
             web = new WebView2 { Dock = DockStyle.Fill };
             Controls.Add(web);
-            SetupMenuBar();
 
             SetupTray();
             Shown += async (s, e) => await InitAsync();
@@ -229,41 +227,6 @@ namespace JCarlos
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += (s, e) => ShowApp();
             tray.Visible = true;
-        }
-
-        void SetupMenuBar()
-        {
-            var strip = new MenuStrip();
-
-            var appItem = new ToolStripMenuItem("JCarlos");
-            var settingsItem = new ToolStripMenuItem("Settings…");
-            settingsItem.ShortcutKeys = Keys.Control | Keys.Oemcomma;
-            settingsItem.Click += (s, e) => OpenSettings();
-            appItem.DropDownItems.Add(settingsItem);
-            appItem.DropDownItems.Add(new ToolStripSeparator());
-            appItem.DropDownItems.Add("Exit", null, (s, e) => { exiting = true; tray.Visible = false; Close(); });
-
-            var playbackItem = new ToolStripMenuItem("Playback");
-            var pp = new ToolStripMenuItem("Play / Pause", null, (s, e) => TogglePlayPause());
-            pp.ShortcutKeys = Keys.Control | Keys.Space;
-            var nx = new ToolStripMenuItem("Next Track", null, (s, e) => NextTrack());
-            nx.ShortcutKeys = Keys.Control | Keys.Right;
-            var pv = new ToolStripMenuItem("Previous Track", null, (s, e) => PreviousTrack());
-            pv.ShortcutKeys = Keys.Control | Keys.Left;
-            playbackItem.DropDownItems.AddRange(new ToolStripItem[] { pp, nx, pv });
-
-            var viewItem = new ToolStripMenuItem("View");
-            var reload = new ToolStripMenuItem("Reload", null, (s, e) => ReloadPage());
-            reload.ShortcutKeys = Keys.Control | Keys.R;
-            var back = new ToolStripMenuItem("Back", null, (s, e) => GoBack());
-            back.ShortcutKeys = Keys.Alt | Keys.Left;
-            var fwd = new ToolStripMenuItem("Forward", null, (s, e) => GoForward());
-            fwd.ShortcutKeys = Keys.Alt | Keys.Right;
-            viewItem.DropDownItems.AddRange(new ToolStripItem[] { reload, back, fwd });
-
-            strip.Items.AddRange(new ToolStripItem[] { appItem, playbackItem, viewItem });
-            MainMenuStrip = strip;
-            Controls.Add(strip);
         }
 
         void ReloadPage() { if (initialized) web.CoreWebView2.Reload(); }
@@ -348,6 +311,11 @@ namespace JCarlos
                 using var doc = JsonDocument.Parse(e.WebMessageAsJson);
                 var r = doc.RootElement;
                 if (r.ValueKind != JsonValueKind.Object) return;
+                if (r.TryGetProperty("action", out var act) && act.ValueKind == JsonValueKind.String)
+                {
+                    HandleAction(act.GetString(), r);
+                    return;
+                }
                 var hasP = r.TryGetProperty("hasPlayer", out var v) && v.ValueKind == JsonValueKind.True;
                 var play = r.TryGetProperty("playing", out v) && v.ValueKind == JsonValueKind.True;
                 var t = r.TryGetProperty("title", out v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
@@ -487,14 +455,125 @@ namespace JCarlos
             base.WndProc(ref m);
         }
 
+        // Keyboard shortcuts that the old menu bar had
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.Oemcomma)) { OpenSettings(); return true; }
+            if (keyData == (Keys.Control | Keys.R)) { ReloadPage(); return true; }
+            if (keyData == (Keys.Alt | Keys.Left)) { GoBack(); return true; }
+            if (keyData == (Keys.Alt | Keys.Right)) { GoForward(); return true; }
+            if (keyData == (Keys.Control | Keys.Space)) { TogglePlayPause(); return true; }
+            if (keyData == (Keys.Control | Keys.Right)) { NextTrack(); return true; }
+            if (keyData == (Keys.Control | Keys.Left)) { PreviousTrack(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         // ---------- Settings ----------
 
         public void OpenSettings()
         {
-            if (settingsForm == null || settingsForm.IsDisposed)
-                settingsForm = new SettingsForm(this);
-            settingsForm.Show();
-            settingsForm.Activate();
+            ShowApp();
+            if (!initialized) return;
+            try { web.CoreWebView2.Navigate(Program.SiteUrl + "settings.html"); } catch { }
+        }
+
+        // ---------- Settings page bridge (app settings live on the website Settings page) ----------
+
+        static bool TryGetBool(JsonElement r, string name, out bool value)
+        {
+            value = false;
+            if (!r.TryGetProperty(name, out var v)) return false;
+            if (v.ValueKind != JsonValueKind.True && v.ValueKind != JsonValueKind.False) return false;
+            value = v.GetBoolean();
+            return true;
+        }
+
+        void SendToPage(object message)
+        {
+            if (!initialized) return;
+            try
+            {
+                web.CoreWebView2.ExecuteScriptAsync(
+                    "window.__jcApp && window.__jcApp.onMessage(" + JsonSerializer.Serialize(message) + ")");
+            }
+            catch { }
+        }
+
+        void SendAppInfo()
+        {
+            SendToPage(new
+            {
+                type = "info",
+                version = Program.CurrentVersion,
+                autoUpdate = AppSettings.Data.AutoUpdateCheck,
+            });
+        }
+
+        void SendStatus(string text, bool available = false, bool busy = false)
+        {
+            SendToPage(new { type = "updateStatus", text, available, busy });
+        }
+
+        void HandleAction(string action, JsonElement r)
+        {
+            switch (action)
+            {
+                case "getInfo":
+                    SendAppInfo();
+                    break;
+                case "setAutoUpdate":
+                    if (TryGetBool(r, "value", out var auto))
+                    {
+                        AppSettings.Data.AutoUpdateCheck = auto;
+                        AppSettings.Save();
+                        SendAppInfo();
+                    }
+                    break;
+                case "setRememberTrack":
+                    if (TryGetBool(r, "value", out var remember))
+                    {
+                        AppSettings.Data.RememberTrack = remember;
+                        AppSettings.Save();
+                    }
+                    break;
+                case "checkUpdate":
+                    _ = CheckUpdateFromPageAsync();
+                    break;
+                case "installUpdate":
+                    _ = InstallUpdateFromPageAsync();
+                    break;
+            }
+        }
+
+        async Task CheckUpdateFromPageAsync()
+        {
+            SendStatus("Checking for updates…", false, true);
+            var r = await FetchLatestAsync();
+            if (!r.Ok)
+            {
+                SendStatus("Could not check for updates. Check your internet and try again.");
+                return;
+            }
+            if (r.Available)
+                SendStatus("JCarlos " + r.Version + " is available. You have version " + Program.CurrentVersion + ".", true);
+            else
+                SendStatus("JCarlos is up to date. You have version " + Program.CurrentVersion + ".");
+        }
+
+        async Task InstallUpdateFromPageAsync()
+        {
+            if (string.IsNullOrEmpty(LatestDownloadUrl))
+            {
+                var r = await FetchLatestAsync();
+                if (!r.Available)
+                {
+                    SendStatus("JCarlos is up to date. You have version " + Program.CurrentVersion + ".");
+                    return;
+                }
+            }
+            SendStatus("Downloading and installing the update…", false, true);
+            var err = await InstallUpdateAsync(LatestDownloadUrl, msg => SendStatus(msg, false, true));
+            if (err != null) SendStatus(err);
         }
 
         // ---------- Updates ----------
@@ -628,103 +707,6 @@ namespace JCarlos
             catch
             {
                 return "The update download failed. Check your internet and try again.";
-            }
-        }
-    }
-
-    public class SettingsForm : Form
-    {
-        readonly MainForm owner;
-        Label statusLabel;
-        CheckBox autoBox;
-        CheckBox rememberBox;
-        Button checkBtn;
-        Button updateBtn;
-
-        public SettingsForm(MainForm owner)
-        {
-            this.owner = owner;
-            Text = "Settings";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(430, 320);
-            Font = new Font("Segoe UI", 9F);
-
-            var verLabel = new Label { Left = 20, Top = 18, AutoSize = true, Text = "JCarlos version " + Program.CurrentVersion };
-            var h1 = new Label { Left = 20, Top = 48, AutoSize = true, Text = "Updates", Font = new Font("Segoe UI", 9F, FontStyle.Bold) };
-            autoBox = new CheckBox
-            {
-                Left = 20,
-                Top = 74,
-                AutoSize = true,
-                Text = "Check for updates automatically",
-                Checked = AppSettings.Data.AutoUpdateCheck,
-            };
-            autoBox.CheckedChanged += (s, e) =>
-            {
-                AppSettings.Data.AutoUpdateCheck = autoBox.Checked;
-                AppSettings.Save();
-            };
-            checkBtn = new Button { Left = 20, Top = 106, Size = new Size(150, 28), Text = "Check for Updates" };
-            checkBtn.Click += async (s, e) => await CheckAsync();
-            statusLabel = new Label { Left = 20, Top = 144, Size = new Size(390, 42), Text = "", ForeColor = SystemColors.GrayText };
-            updateBtn = new Button { Left = 20, Top = 190, Size = new Size(120, 28), Text = "Update Now", Visible = false };
-            updateBtn.Click += async (s, e) => await UpdateNowAsync();
-            var sep = new Label { Left = 20, Top = 230, Size = new Size(390, 2), BorderStyle = BorderStyle.Fixed3D };
-            var h2 = new Label { Left = 20, Top = 244, AutoSize = true, Text = "Playback", Font = new Font("Segoe UI", 9F, FontStyle.Bold) };
-            rememberBox = new CheckBox
-            {
-                Left = 20,
-                Top = 272,
-                AutoSize = true,
-                Text = "Remember the last played track",
-                Checked = AppSettings.Data.RememberTrack,
-            };
-            rememberBox.CheckedChanged += (s, e) =>
-            {
-                AppSettings.Data.RememberTrack = rememberBox.Checked;
-                AppSettings.Save();
-            };
-
-            Controls.AddRange(new Control[] { verLabel, h1, autoBox, checkBtn, statusLabel, updateBtn, sep, h2, rememberBox });
-        }
-
-        async Task CheckAsync()
-        {
-            statusLabel.Text = "Checking for updates…";
-            updateBtn.Visible = false;
-            checkBtn.Enabled = false;
-            var r = await owner.FetchLatestAsync();
-            checkBtn.Enabled = true;
-            if (!r.Ok)
-            {
-                statusLabel.Text = "Could not check for updates. Check your internet and try again.";
-                return;
-            }
-            if (r.Available)
-            {
-                statusLabel.Text = "JCarlos " + r.Version + " is available. You have version " + Program.CurrentVersion + ".";
-                updateBtn.Visible = true;
-                updateBtn.Enabled = true;
-            }
-            else
-            {
-                statusLabel.Text = "JCarlos is up to date. You have version " + Program.CurrentVersion + ".";
-            }
-        }
-
-        async Task UpdateNowAsync()
-        {
-            if (string.IsNullOrEmpty(owner.LatestDownloadUrl)) return;
-            updateBtn.Enabled = false;
-            statusLabel.Text = "Downloading and installing the update…";
-            var err = await owner.InstallUpdateAsync(owner.LatestDownloadUrl, msg => statusLabel.Text = msg);
-            if (err != null)
-            {
-                statusLabel.Text = err;
-                updateBtn.Enabled = true;
             }
         }
     }

@@ -1271,3 +1271,4 @@ select:focus,
 :root[data-theme="ocean"] .player-cover { background: linear-gradient(135deg, #123a6b, #0d5c66); }
 :root[data-theme="rose"] .player-cover { background: linear-gradient(135deg, #ffc9de, #ffe0c7); }
 :root[data-theme="forest"] .player-cover { background: linear-gradient(135deg, #1b4a2c, #3a5a1c); }
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
