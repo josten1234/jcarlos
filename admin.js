@@ -125,14 +125,13 @@ function renderUsers(users) {
     edit.addEventListener("click", () => editProfile(u));
     actions.appendChild(edit);
 
-    if (u.id !== me.id) {
-      const verify = document.createElement("button");
-      verify.type = "button";
-      verify.className = "btn-secondary";
-      verify.textContent = u.verified ? "Remove verified" : "Give verified";
-      verify.addEventListener("click", () => setVerified(u, !u.verified));
-      actions.appendChild(verify);
-    }
+    // Admins can verify any account, including their own.
+    const verify = document.createElement("button");
+    verify.type = "button";
+    verify.className = "btn-secondary";
+    verify.textContent = u.verified ? "Remove verified" : "Give verified";
+    verify.addEventListener("click", () => setVerified(u, !u.verified));
+    actions.appendChild(verify);
 
     const reset = document.createElement("button");
     reset.type = "button";
