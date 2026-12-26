@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Playlists — JCarlos</title>
+  <meta name="theme-color" content="#0c0b12" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="JCarlos" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="admin-page">
+  <header class="site-header">
+    <a class="logo" href="/index.html">
+      <img class="logo-mark" src="/logo.svg" alt="" />
+      JCarlos
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html">Music</a>
+      <a href="/playlists.html" aria-current="page">Playlists</a>
+      <a href="/upload.html" id="studioNav" hidden>Studio</a>
+      <a href="/admin.html" id="adminNav" hidden>Admin</a>
+    </nav>
+    <div class="account" id="account">
+      <a class="account-profile" href="/profile.html" title="Your profile">
+        <img class="avatar" id="accountAvatar" alt="" hidden />
+        <span class="avatar avatar-fallback" id="accountAvatarFallback" hidden></span>
+        <span class="account-user" id="accountUser"></span>
+      </a>
+      <a class="account-link" id="studioLink" href="/upload.html" hidden>Studio</a>
+      <a class="account-link" id="adminLink" href="/admin.html" hidden>Admin</a>
+      <button class="account-link" id="logoutBtn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-panel">
+      <h1>Playlists</h1>
+      <p class="panel-text">Make your own lists of tracks. Press Play on a playlist to listen to it in the music page.</p>
+      <form id="createForm" class="create-form playlist-form" novalidate>
+        <label class="field">
+          <span>New playlist name</span>
+          <input id="newName" type="text" maxlength="60" placeholder="e.g. Late night drive" required />
+        </label>
+        <button class="btn-primary" id="createBtn" type="submit">Create playlist</button>
+      </form>
+      <p class="form-msg" id="createMsg" role="status"></p>
+    </section>
+
+    <div id="playlists" class="playlist-list"></div>
+  </main>
+
+  <script src="account.js"></script>
+  <script src="playlists.js"></script>
+</body>
+</html>

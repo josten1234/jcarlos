@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Studio — JCarlos</title>
+  <meta name="theme-color" content="#0c0b12" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="JCarlos" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="admin-page">
+  <header class="site-header">
+    <a class="logo" href="/index.html">
+      <img class="logo-mark" src="/logo.svg" alt="" />
+      JCarlos
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html">Music</a>
+      <a href="/playlists.html">Playlists</a>
+      <a href="/upload.html" aria-current="page">Studio</a>
+      <a href="/admin.html" id="adminNav" hidden>Admin</a>
+    </nav>
+    <div class="account" id="account">
+      <a class="account-profile" href="/profile.html" title="Your profile">
+        <img class="avatar" id="accountAvatar" alt="" hidden />
+        <span class="avatar avatar-fallback" id="accountAvatarFallback" hidden></span>
+        <span class="account-user" id="accountUser"></span>
+      </a>
+      <a class="account-link" id="studioLink" href="/upload.html" hidden>Studio</a>
+      <a class="account-link" id="adminLink" href="/admin.html" hidden>Admin</a>
+      <button class="account-link" id="logoutBtn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-panel">
+      <h1>Upload a track</h1>
+      <p class="panel-text">Add your own music. It shows up in the track list for every logged-in listener. Audio: WAV, MP3, M4A, OGG, WebM or FLAC, up to 50 MB. Cover image (optional): PNG, JPEG, WebP or GIF, up to 2 MB.</p>
+      <form id="uploadForm" class="upload-form" novalidate>
+        <div class="upload-row">
+          <label class="field">
+            <span>Title</span>
+            <input id="trackTitle" type="text" maxlength="100" placeholder="Track title" required />
+          </label>
+          <label class="field">
+            <span>Genre</span>
+            <input id="trackGenre" type="text" maxlength="40" placeholder="e.g. Synthwave" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Audio file</span>
+          <input id="trackAudio" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.flac" required />
+        </label>
+        <label class="field">
+          <span>Cover image (optional)</span>
+          <input id="trackCover" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+        </label>
+        <button class="btn-primary" id="uploadBtn" type="submit">Upload track</button>
+      </form>
+      <p class="form-msg" id="uploadMsg" role="status"></p>
+    </section>
+
+    <section class="admin-panel">
+      <h2>Your tracks</h2>
+      <p class="panel-text">These are the tracks you uploaded. Edit a track to change its title, genre or cover. The line under each title shows how many listeners started the track and how many played it to the end.</p>
+      <ul class="studio-list" id="myTracks"></ul>
+      <p class="empty-note" id="myTracksMsg" hidden></p>
+    </section>
+  </main>
+
+  <script src="account.js"></script>
+  <script src="upload.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Log in — JCarlos</title>
+  <meta name="theme-color" content="#0c0b12" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="JCarlos" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <a class="logo" href="/login.html">
+      <img class="logo-mark" src="/logo.svg" alt="" />
+      JCarlos
+    </a>
+    <h1>Log in</h1>
+    <p class="auth-text">Use the account the admin made for you.</p>
+    <form id="loginForm" novalidate>
+      <label class="field">
+        <span>Username</span>
+        <input id="username" name="username" type="text" autocomplete="username" required autofocus />
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <p class="form-msg error" id="loginError" role="alert"></p>
+      <button class="btn-primary auth-submit" id="loginBtn" type="submit">Log in</button>
+    </form>
+    <p class="auth-note">No account? Ask the admin to create one for you.</p>
+  </main>
+  <script src="login.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+name: Build Mac app
+
+on:
+  push:
+    paths:
+      - "macos/**"
+      - ".github/workflows/build-mac.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build JCarlos.app
+        run: bash macos/build.sh
+
+      - name: Zip the app
+        run: ditto -c -k --keepParent "macos/build/JCarlos.app" "JCarlos-mac.zip"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: JCarlos-mac
+          path: JCarlos-mac.zip

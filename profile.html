@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Profile — JCarlos</title>
+  <meta name="theme-color" content="#0c0b12" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="JCarlos" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="admin-page">
+  <header class="site-header">
+    <a class="logo" href="/index.html">
+      <img class="logo-mark" src="/logo.svg" alt="" />
+      JCarlos
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html">Music</a>
+      <a href="/playlists.html">Playlists</a>
+      <a href="/upload.html" id="studioNav" hidden>Studio</a>
+      <a href="/admin.html" id="adminNav" hidden>Admin</a>
+      <a href="/profile.html" aria-current="page">Profile</a>
+    </nav>
+    <div class="account" id="account">
+      <a class="account-profile" href="/profile.html" title="Your profile">
+        <img class="avatar" id="accountAvatar" alt="" hidden />
+        <span class="avatar avatar-fallback" id="accountAvatarFallback" hidden></span>
+        <span class="account-user" id="accountUser"></span>
+      </a>
+      <a class="account-link" id="studioLink" href="/upload.html" hidden>Studio</a>
+      <a class="account-link" id="adminLink" href="/admin.html" hidden>Admin</a>
+      <button class="account-link" id="logoutBtn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main class="admin-main profile-main">
+    <section class="admin-panel">
+      <h1>Your profile</h1>
+      <p class="panel-text">This is how you show up on the site.</p>
+      <div class="username-row">
+        <span class="username-label">Username: <strong id="profileUsername"></strong></span>
+        <button class="btn-secondary" id="changeUsernameBtn" type="button">Change username</button>
+      </div>
+      <form id="profileForm" novalidate>
+        <div class="avatar-row">
+          <img class="avatar-big" id="avatarPreview" alt="Your avatar" hidden />
+          <span class="avatar-big" id="avatarFallback" hidden></span>
+          <div class="avatar-actions">
+            <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+            <button class="btn-secondary" id="removeAvatarBtn" type="button" hidden>Remove avatar</button>
+            <span class="panel-text small-note">PNG, JPEG, WebP or GIF, up to 2 MB.</span>
+          </div>
+        </div>
+        <label class="field">
+          <span>Display name</span>
+          <input id="displayName" type="text" maxlength="50" placeholder="Your artist or listener name" />
+        </label>
+        <label class="field">
+          <span>Bio</span>
+          <textarea id="bio" maxlength="300" placeholder="Tell people a little about yourself (300 characters)"></textarea>
+        </label>
+        <p class="form-msg" id="profileMsg" role="status"></p>
+        <button class="btn-primary" id="saveProfileBtn" type="submit">Save profile</button>
+      </form>
+    </section>
+
+    <section class="admin-panel">
+      <h2>Change password</h2>
+      <form id="passwordForm" novalidate>
+        <label class="field">
+          <span>Current password</span>
+          <input id="currentPassword" type="password" autocomplete="current-password" required />
+        </label>
+        <label class="field">
+          <span>New password</span>
+          <input id="newPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters" required />
+        </label>
+        <label class="field">
+          <span>Repeat new password</span>
+          <input id="confirmPassword" type="password" autocomplete="new-password" required />
+        </label>
+        <p class="form-msg" id="passwordMsg" role="status"></p>
+        <button class="btn-primary" id="changePasswordBtn" type="submit">Change password</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="account.js"></script>
+  <script src="profile.js"></script>
+</body>
+</html>

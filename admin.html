@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Admin — JCarlos</title>
+  <meta name="theme-color" content="#0c0b12" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="JCarlos" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="admin-page">
+  <header class="site-header">
+    <a class="logo" href="/index.html">
+      <img class="logo-mark" src="/logo.svg" alt="" />
+      JCarlos
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html">Music</a>
+      <a href="/playlists.html">Playlists</a>
+      <a href="/upload.html" id="studioNav" hidden>Studio</a>
+      <a href="/admin.html" aria-current="page">Admin</a>
+    </nav>
+    <div class="account" id="account">
+      <a class="account-profile" href="/profile.html" title="Your profile">
+        <img class="avatar" id="accountAvatar" alt="" hidden />
+        <span class="avatar avatar-fallback" id="accountAvatarFallback" hidden></span>
+        <span class="account-user" id="accountUser"></span>
+      </a>
+      <a class="account-link" id="studioLink" href="/upload.html" hidden>Studio</a>
+      <a class="account-link" id="adminLink" href="/admin.html" hidden>Admin</a>
+      <button class="account-link" id="logoutBtn" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-panel">
+      <h1>Create an account</h1>
+      <p class="panel-text">Users cannot sign up by themselves. Make an account here, pick the role, and give the person the username and password. Artists can upload music in the Studio.</p>
+      <form id="createForm" class="create-form" novalidate>
+        <label class="field">
+          <span>Username</span>
+          <input id="newUsername" name="newUsername" type="text" autocomplete="off" placeholder="2–24 letters, numbers or _" required />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="newPassword" name="newPassword" type="text" autocomplete="off" placeholder="At least 6 characters" required />
+        </label>
+        <label class="field">
+          <span>Role</span>
+          <select id="newRole" name="newRole">
+            <option value="user">User (listen only)</option>
+            <option value="artist">Artist (can upload)</option>
+          </select>
+        </label>
+        <button class="btn-primary" id="createBtn" type="submit">Create account</button>
+      </form>
+      <p class="form-msg" id="createMsg" role="status"></p>
+    </section>
+
+    <section class="admin-panel">
+      <h2>Accounts</h2>
+      <p class="panel-text">Change a role, pause an account (the person cannot log in while paused), edit the display name and bio, set a new password, or delete an account. You cannot change your own role or delete an admin.</p>
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Role</th>
+              <th>Created</th>
+              <th><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+      <p class="form-msg" id="listMsg" role="status"></p>
+    </section>
+
+    <section class="admin-panel">
+      <h2>Tracks</h2>
+      <p class="panel-text">All tracks on the site. Delete removes a track for everyone.</p>
+      <ul class="studio-list" id="adminTracks"></ul>
+      <p class="form-msg" id="adminTracksMsg" role="status"></p>
+    </section>
+  </main>
+
+  <script src="account.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

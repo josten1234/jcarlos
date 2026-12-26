@@ -1,0 +1,6 @@
+.env
+data/
+__pycache__/
+macos/build/
+.freebuff/
+.cloud-attachments/
