@@ -67,8 +67,23 @@ function render() {
 
     const head = document.createElement("div");
     head.className = "playlist-head";
+    const left = document.createElement("div");
+    left.className = "playlist-left";
+    const cover = document.createElement("div");
+    cover.className = "playlist-cover";
+    cover.setAttribute("aria-hidden", "true");
+    cover.style.cssText = pl.tracks.length
+      ? coverStyle(pl.tracks[0])
+      : "background: linear-gradient(135deg, #3a1f66, #1b1830)";
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "playlist-title";
     const title = document.createElement("h2");
     title.textContent = pl.name;
+    const count = document.createElement("p");
+    count.className = "studio-sub";
+    count.textContent = pl.tracks.length + (pl.tracks.length === 1 ? " track" : " tracks");
+    titleWrap.append(title, count);
+    left.append(cover, titleWrap);
     const headActions = document.createElement("div");
     headActions.className = "row-actions";
     const play = document.createElement("a");
@@ -87,7 +102,7 @@ function render() {
     del.textContent = "Delete playlist";
     del.addEventListener("click", () => deletePlaylist(pl));
     headActions.append(play, del);
-    head.append(title, headActions);
+    head.append(left, headActions);
 
     const msg = document.createElement("p");
     msg.className = "form-msg";

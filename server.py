@@ -459,7 +459,15 @@ def verified_usernames():
     return result
 
 
-def public_track(track, viewer, liked_ids=frozenset(), verified=None):
+def like_counts_of(likes):
+    counts = {}
+    for ids in (likes or {}).values():
+        for tid in ids or []:
+            counts[tid] = counts.get(tid, 0) + 1
+    return counts
+
+
+def public_track(track, viewer, liked_ids=frozenset(), verified=None, like_counts=None):
     artists = []
     for a in track_artists(track):
         entry = dict(a)
@@ -473,6 +481,7 @@ def public_track(track, viewer, liked_ids=frozenset(), verified=None):
         "artistName": track.get("artistName") or (primary["name"] if primary else ""),
         "verified": bool(primary and primary["verified"]),
         "artists": artists,
+        "likes": int((like_counts or {}).get(track["id"], 0)),
         "genre": track.get("genre") or "",
         "cover": track.get("cover") or GRADIENTS[0],
         "coverUrl": f"/cover/{track['id']}" if track.get("coverPath") else None,
@@ -602,10 +611,10 @@ def latest_app_assets():
     return found or _apps_cache["data"]
 
 
-def expand_playlist(p, tracks, viewer, liked_ids, verified=None):
+def expand_playlist(p, tracks, viewer, liked_ids, verified=None, like_counts=None):
     by_id = {t["id"]: t for t in tracks}
     items = [
-        public_track(by_id[tid], viewer, liked_ids, verified)
+        public_track(by_id[tid], viewer, liked_ids, verified, like_counts)
         for tid in (p.get("trackIds") or [])
         if tid in by_id
     ]
@@ -849,7 +858,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "Could not read tracks from Supabase Storage."})
             liked_ids = set(likes.get(user["id"]) or [])
             verified = verified_usernames()
-            return self.send_json(200, {"tracks": [public_track(t, user, liked_ids, verified) for t in tracks]})
+            counts = like_counts_of(likes)
+            return self.send_json(200, {"tracks": [public_track(t, user, liked_ids, verified, counts) for t in tracks]})
 
         artist_match = re.fullmatch(r"/api/artists/([A-Za-z0-9_]{3,24})", path)
         if artist_match:
@@ -874,9 +884,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "Could not read tracks from Supabase Storage."})
             liked_ids = set(likes.get(user["id"]) or [])
             verified = verified_usernames()
+            counts = like_counts_of(likes)
             mine = [p for p in playlists if p.get("ownerId") == user["id"]]
             return self.send_json(
-                200, {"playlists": [expand_playlist(p, tracks, user, liked_ids, verified) for p in mine]}
+                200, {"playlists": [expand_playlist(p, tracks, user, liked_ids, verified, counts) for p in mine]}
             )
 
         if path == "/api/admin/users":
@@ -1656,8 +1667,9 @@ class Handler(BaseHTTPRequestHandler):
                     }
                     break
         verified = verified_usernames()
+        counts = like_counts_of(likes)
         artist_tracks = [
-            public_track(t, viewer, liked_ids, verified)
+            public_track(t, viewer, liked_ids, verified, counts)
             for t in tracks
             if is_track_artist(t, username)
         ]
@@ -1782,7 +1794,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "Could not save the playlist."})
             likes = read_likes()
         liked_ids = set(likes.get(user["id"]) or [])
-        return self.send_json(201, {"playlist": expand_playlist(playlist, tracks, user, liked_ids, verified_usernames())})
+        return self.send_json(201, {"playlist": expand_playlist(playlist, tracks, user, liked_ids, verified_usernames(), like_counts_of(likes))})
 
     def api_update_playlist(self, user, playlist_id):
         data = self.read_json()
@@ -1817,7 +1829,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "Could not save the playlist."})
             likes = read_likes()
         liked_ids = set(likes.get(user["id"]) or [])
-        return self.send_json(200, {"playlist": expand_playlist(playlist, tracks, user, liked_ids, verified_usernames())})
+        return self.send_json(200, {"playlist": expand_playlist(playlist, tracks, user, liked_ids, verified_usernames(), like_counts_of(likes))})
 
     def api_delete_playlist(self, user, playlist_id):
         with _tracks_lock:

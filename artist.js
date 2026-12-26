@@ -65,7 +65,7 @@ function render(data) {
       <div class="track-cover" style="${coverStyle(track)}">${tag}</div>
       <div class="track-main">
         <p class="track-title">${escapeHtml(track.title)}</p>
-        <p class="track-meta">${escapeHtml(track.genre || "Music")} · ${track.plays || 0} play${track.plays === 1 ? "" : "s"}</p>
+        <p class="track-meta">${escapeHtml(track.genre || "Music")} · ${track.plays || 0} play${track.plays === 1 ? "" : "s"} · ♥ ${track.likes || 0}</p>
       </div>
       <span class="track-dur">${track.duration > 0 ? fmt(track.duration) : "0:00"}</span>
       <button class="track-play" type="button" aria-label="Play ${escapeHtml(track.title)}">${playIcon}</button>

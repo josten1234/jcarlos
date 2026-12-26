@@ -182,6 +182,7 @@ function buildList() {
           ${artistLinks}
           · ${escapeHtml(track.genre || "Music")}
           · ${track.plays || 0} play${track.plays === 1 ? "" : "s"}
+          · ♥ ${track.likes || 0}
         </p>
       </div>
       <span class="track-bars" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -391,8 +392,14 @@ audio.addEventListener("play", () => {
 audio.addEventListener("pause", syncState);
 audio.addEventListener("ended", () => {
   if (currentId) sendStat(currentId, "complete");
-  if (sitePrefs().autoplayNext) step(1);
-  else syncState();
+  if (repeatMode === "one") {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  } else if (repeatMode === "all" || sitePrefs().autoplayNext) {
+    step(1);
+  } else {
+    syncState();
+  }
 });
 audio.addEventListener("loadedmetadata", () => {
   durTime.textContent = fmt(audio.duration);
@@ -498,6 +505,39 @@ shuffleBtn.addEventListener("click", () => {
 
 audio.volume = Number(volume.value);
 updateMuteIcon();
+
+// ---- Repeat: off -> all songs -> this song ----
+const repeatBtn = $("repeatBtn");
+const REPEAT_KEY = "jcarlos_repeat";
+let repeatMode = "off";
+
+function applyRepeat(mode) {
+  repeatMode = mode === "all" || mode === "one" ? mode : "off";
+  if (!repeatBtn) return;
+  repeatBtn.classList.toggle("one", repeatMode === "one");
+  repeatBtn.setAttribute("aria-pressed", String(repeatMode !== "off"));
+  const label =
+    repeatMode === "one" ? "Repeat: this song" : repeatMode === "all" ? "Repeat: all songs" : "Repeat: off";
+  repeatBtn.setAttribute("aria-label", label);
+  repeatBtn.title = label;
+}
+
+try {
+  applyRepeat(localStorage.getItem(REPEAT_KEY) || "off");
+} catch (err) {
+  applyRepeat("off");
+}
+
+if (repeatBtn) {
+  repeatBtn.addEventListener("click", () => {
+    const order = ["off", "all", "one"];
+    const next = order[(order.indexOf(repeatMode) + 1) % order.length];
+    applyRepeat(next);
+    try {
+      localStorage.setItem(REPEAT_KEY, next);
+    } catch (err) {}
+  });
+}
 
 async function loadTracks() {
   try {

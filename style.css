@@ -1284,3 +1284,12 @@ select:focus,
 @supports (padding-top: env(safe-area-inset-top)) {
   body { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 }
+/* Playlist covers, repeat button */
+.playlist-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.playlist-cover { width: 52px; height: 52px; border-radius: 10px; flex: none; border: 1px solid var(--line); }
+.playlist-title h2 { margin: 0; }
+.playlist-title p { margin: 2px 0 0; }
+.repeat-btn { position: relative; }
+.repeat-btn[aria-pressed="true"] { color: var(--accent); }
+.repeat-one-mark { display: none; position: absolute; right: 1px; bottom: 1px; font-size: 9px; font-weight: 700; line-height: 1; }
+.repeat-btn.one .repeat-one-mark { display: block; }
