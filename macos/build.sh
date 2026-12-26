@@ -1,9 +1,11 @@
 #!/bin/bash
 # Builds JCarlos.app on macOS. Run: bash macos/build.sh
+# Optional: APP_VERSION=1.0.12 sets the version written into the app.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="build/JCarlos.app"
+VERSION="${APP_VERSION:-1.0.0}"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -17,13 +19,16 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-# Compile the app for both Apple Silicon and Intel Macs (Cocoa and WebKit only)
-swiftc -O -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit main.swift -o build/JCarlos-arm64
-swiftc -O -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit main.swift -o build/JCarlos-x86_64
+# Compile the app for both Apple Silicon and Intel Macs (Cocoa, WebKit, MediaPlayer)
+swiftc -O -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit -framework MediaPlayer main.swift -o build/JCarlos-arm64
+swiftc -O -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit -framework MediaPlayer main.swift -o build/JCarlos-x86_64
 lipo -create build/JCarlos-arm64 build/JCarlos-x86_64 -output "$APP/Contents/MacOS/JCarlos"
+
 cp Info.plist "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 
 # Ad-hoc signature, so Apple Silicon Macs run it. It is not notarized by Apple.
 codesign --force --deep --sign - "$APP"
 
-echo "Built $APP"
+echo "Built $APP version $VERSION"

@@ -1,16 +1,122 @@
 import Cocoa
 import WebKit
+import MediaPlayer
 
-let appURL = URL(string: "https://jcarlos-i1l3.onrender.com/")!
+let siteURL = URL(string: "https://jcarlos-i1l3.onrender.com/")!
+let repoLatestRelease = URL(string: "https://api.github.com/repos/josten1234/jcarlos/releases/latest")!
+let updateAssetName = "JCarlos-mac.zip"
+
+// Version helpers
+func versionParts(_ s: String) -> [Int] {
+    return s.split(separator: ".").map { Int($0) ?? 0 }
+}
+
+func isNewerVersion(_ a: String, than b: String) -> Bool {
+    let x = versionParts(a), y = versionParts(b)
+    for i in 0..<max(x.count, y.count) {
+        let l = i < x.count ? x[i] : 0
+        let r = i < y.count ? y[i] : 0
+        if l != r { return l > r }
+    }
+    return false
+}
+
+func currentVersion() -> String {
+    return (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.0.0"
+}
+
+// The script injected into every page: reads the site player and sends its state to the app.
+let bridgeScript = """
+(function () {
+  function read() {
+    try {
+      var a = document.getElementById('audio');
+      var t = document.getElementById('playerTitle');
+      var ar = document.getElementById('playerArtist');
+      var cover = document.getElementById('playerCover');
+      var hasPlayer = !!(a && t);
+      var playing = !!(hasPlayer && !a.paused && !a.ended && a.readyState > 2);
+      var title = (hasPlayer && t.textContent) ? t.textContent : '';
+      var artist = (hasPlayer && ar && ar.textContent) ? ar.textContent : '';
+      var pos = (hasPlayer && isFinite(a.currentTime)) ? a.currentTime : 0;
+      var dur = (hasPlayer && isFinite(a.duration)) ? a.duration : 0;
+      var coverUrl = '';
+      if (cover) {
+        var m = /url\\(["']?([^"')]+)["']?\\)/.exec(cover.style.backgroundImage || '');
+        if (m) coverUrl = m[1];
+      }
+      var id = new URLSearchParams(location.search).get('track') || '';
+      var state = { hasPlayer: hasPlayer, playing: playing, title: title, artist: artist, pos: pos, dur: dur, coverUrl: coverUrl, id: id };
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.player) {
+        window.webkit.messageHandlers.player.postMessage(state);
+      }
+    } catch (e) {}
+  }
+  setInterval(read, 1000);
+  setTimeout(read, 400);
+  window.__jc = {
+    toggle: function () { var b = document.getElementById('playBtn'); if (b) b.click(); },
+    next: function () { var b = document.getElementById('nextBtn'); if (b) b.click(); },
+    prev: function () { var b = document.getElementById('prevBtn'); if (b) b.click(); },
+    seek: function (sec) { var a = document.getElementById('audio'); if (a && isFinite(sec)) { a.currentTime = sec; } }
+  };
+})();
+"""
+
+struct PlayerState {
+    var hasPlayer = false
+    var playing = false
+    var title = ""
+    var artist = ""
+    var pos = 0.0
+    var dur = 0.0
+    var coverUrl = ""
+    var id = ""
+}
+
+final class MessageBridge: NSObject, WKScriptMessageHandler {
+    weak var delegate: AppDelegate?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        var s = PlayerState()
+        s.hasPlayer = (body["hasPlayer"] as? Bool) ?? false
+        s.playing = (body["playing"] as? Bool) ?? false
+        s.title = (body["title"] as? String) ?? ""
+        s.artist = (body["artist"] as? String) ?? ""
+        s.pos = (body["pos"] as? Double) ?? 0
+        s.dur = (body["dur"] as? Double) ?? 0
+        s.coverUrl = (body["coverUrl"] as? String) ?? ""
+        s.id = (body["id"] as? String) ?? ""
+        DispatchQueue.main.async { [weak self] in
+            self?.delegate?.apply(state: s)
+        }
+    }
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     var window: NSWindow!
     var webView: WKWebView!
+    var bridge: MessageBridge!
+    var state = PlayerState()
+    var artwork: NSImage?
+    var artworkURL = ""
+    var latestVersion: String?
+    var latestDownloadURL: URL?
+    var updateMenuTitle = "Check for Updates…"
+
+    // ---------- App start ----------
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default() // keeps the login and website data
+        config.websiteDataStore = .default()
         config.mediaTypesRequiringUserActionForPlayback = []
+        bridge = MessageBridge()
+        bridge.delegate = self
+        config.userContentController.add(bridge, name: "player")
+        config.userContentController.addUserScript(
+            WKUserScript(source: bridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        )
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
@@ -31,29 +137,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.contentView = webView
         window.makeKeyAndOrderFront(nil)
 
+        setupNowPlaying()
         buildMenu()
-        webView.load(URLRequest(url: appURL))
+        loadSite()
         NSApp.activate(ignoringOtherApps: true)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+            self?.autoCheckForUpdates()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { window.makeKeyAndOrderFront(nil) }
         return true
     }
 
-    // Links that ask for a new window open in the default browser.
+    func loadSite() {
+        var url = siteURL
+        // Continue with the last played track, like a music app remembers your place.
+        if let last = UserDefaults.standard.string(forKey: "lastTrack"), !last.isEmpty,
+           var comps = URLComponents(url: siteURL, resolvingAgainstBaseURL: false) {
+            comps.queryItems = [URLQueryItem(name: "track", value: last)]
+            if let u = comps.url { url = u }
+        }
+        webView.load(URLRequest(url: url))
+    }
+
+    // ---------- Web view rules ----------
+
     func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url {
-            NSWorkspace.shared.open(url)
-        }
+        if let url = navigationAction.request.url { NSWorkspace.shared.open(url) }
         return nil
     }
 
-    // Keep the site inside the app; other web addresses open in the default browser.
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
@@ -69,8 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             return
         }
         let host = url.host?.lowercased() ?? ""
-        let siteHost = appURL.host?.lowercased() ?? ""
-        if host == siteHost || host.hasSuffix(".onrender.com") {
+        if host == siteURL.host?.lowercased() {
             decisionHandler(.allow)
             return
         }
@@ -78,9 +202,133 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         decisionHandler(.cancel)
     }
 
+    // ---------- Player control ----------
+
+    func runJS(_ code: String) {
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript(code, completionHandler: nil)
+        }
+    }
+
+    func togglePlayPause() {
+        if state.hasPlayer && !state.title.isEmpty && state.title != "No track selected" {
+            runJS("window.__jc && window.__jc.toggle()")
+        } else {
+            runJS("window.__jc && window.__jc.toggle()")
+        }
+    }
+
+    func nextTrack() { runJS("window.__jc && window.__jc.next()") }
+    func previousTrack() { runJS("window.__jc && window.__jc.prev()") }
+    func seek(to seconds: Double) {
+        runJS("window.__jc && window.__jc.seek(\(seconds))")
+    }
+
+    func setupNowPlaying() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.togglePlayPause() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.togglePlayPause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.togglePlayPause() }
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.nextTrack() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            DispatchQueue.main.async { self?.previousTrack() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            DispatchQueue.main.async { self?.seek(to: e.positionTime) }
+            return .success
+        }
+    }
+
+    func apply(state s: PlayerState) {
+        state = s
+        if !s.id.isEmpty {
+            UserDefaults.standard.set(s.id, forKey: "lastTrack")
+        }
+        let hasTrack = s.hasPlayer && !s.title.isEmpty && s.title != "No track selected"
+        if #available(macOS 11.0, *) {
+            window.subtitle = (hasTrack && s.playing) ? s.title : ""
+        }
+
+        // Load cover art when it changes (then the now-playing info refreshes again).
+        if s.coverUrl != artworkURL {
+            artworkURL = s.coverUrl
+            artwork = nil
+            if !s.coverUrl.isEmpty, let url = URL(string: s.coverUrl) {
+                URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+                    guard let data = data, let img = NSImage(data: data) else { return }
+                    DispatchQueue.main.async {
+                        guard let self = self, self.artworkURL == s.coverUrl else { return }
+                        self.artwork = img
+                        self.updateNowPlayingInfo()
+                    }
+                }.resume()
+            }
+        }
+        updateNowPlayingInfo()
+    }
+
+    func updateNowPlayingInfo() {
+        let s = state
+        let hasTrack = s.hasPlayer && !s.title.isEmpty && s.title != "No track selected"
+        guard hasTrack else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: s.title,
+            MPMediaItemPropertyArtist: s.artist,
+            MPNowPlayingInfoPropertyPlaybackRate: s.playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: s.pos,
+        ]
+        if s.dur > 0 { info[MPMediaItemPropertyPlaybackDuration] = s.dur }
+        if let art = artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = s.playing ? .playing : .paused
+    }
+
+    // Dock icon right-click menu
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Play / Pause", action: #selector(dockPlayPause), keyEquivalent: "")
+        menu.addItem(withTitle: "Next Track", action: #selector(dockNext), keyEquivalent: "")
+        menu.addItem(withTitle: "Previous Track", action: #selector(dockPrev), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Show JCarlos", action: #selector(dockShow), keyEquivalent: "")
+        menu.items.forEach { $0.target = self }
+        return menu
+    }
+
+    @objc func dockPlayPause() { togglePlayPause() }
+    @objc func dockNext() { nextTrack() }
+    @objc func dockPrev() { previousTrack() }
+    @objc func dockShow() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+
+    // ---------- Menus ----------
+
     @objc func reloadPage() { webView.reload() }
     @objc func goBack() { webView.goBack() }
     @objc func goForward() { webView.goForward() }
+    @objc func menuPlayPause() { togglePlayPause() }
+    @objc func menuNext() { nextTrack() }
+    @objc func menuPrev() { previousTrack() }
+    @objc func menuCheckUpdates() { checkForUpdates(userInitiated: true) }
 
     func buildMenu() {
         let main = NSMenu()
@@ -94,6 +342,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
+        let updates = NSMenuItem(title: updateMenuTitle, action: #selector(menuCheckUpdates), keyEquivalent: "")
+        updates.target = self
+        appMenu.addItem(updates)
         appMenu.addItem(.separator())
         appMenu.addItem(
             withTitle: "Hide JCarlos",
@@ -119,6 +370,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         editMenu.addItem(withTitle: "Paste", action: Selector(("paste:")), keyEquivalent: "v")
         editMenu.addItem(withTitle: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a")
 
+        let playbackItem = NSMenuItem()
+        main.addItem(playbackItem)
+        let playbackMenu = NSMenu(title: "Playback")
+        playbackItem.submenu = playbackMenu
+        let pp = NSMenuItem(title: "Play / Pause", action: #selector(menuPlayPause), keyEquivalent: " ")
+        pp.keyEquivalentModifierMask = [.command]
+        pp.target = self
+        playbackMenu.addItem(pp)
+        let nx = NSMenuItem(title: "Next Track", action: #selector(menuNext), keyEquivalent: "→")
+        nx.keyEquivalentModifierMask = [.command]
+        nx.target = self
+        playbackMenu.addItem(nx)
+        let pv = NSMenuItem(title: "Previous Track", action: #selector(menuPrev), keyEquivalent: "←")
+        pv.keyEquivalentModifierMask = [.command]
+        pv.target = self
+        playbackMenu.addItem(pv)
+
         let viewItem = NSMenuItem()
         main.addItem(viewItem)
         let viewMenu = NSMenu(title: "View")
@@ -136,6 +404,120 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         viewMenu.addItem(fullscreen)
 
         NSApp.mainMenu = main
+    }
+
+    // ---------- Updates (download, replace, relaunch) ----------
+
+    func autoCheckForUpdates() {
+        let defaults = UserDefaults.standard
+        let last = defaults.double(forKey: "lastUpdateCheck")
+        let now = Date().timeIntervalSince1970
+        if now - last < 24 * 3600 { return }
+        defaults.set(now, forKey: "lastUpdateCheck")
+        checkForUpdates(userInitiated: false)
+    }
+
+    func checkForUpdates(userInitiated: Bool) {
+        var req = URLRequest(url: repoLatestRelease)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("JCarlosApp", forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 20
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                guard let data = data, error == nil,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = json["tag_name"] as? String
+                else {
+                    if userInitiated { self.showInfo("Could not check for updates. Check your internet and try again.") }
+                    return
+                }
+                let remote = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+                var assetURL: URL?
+                if let assets = json["assets"] as? [[String: Any]] {
+                    for a in assets where (a["name"] as? String) == updateAssetName {
+                        if let u = a["browser_download_url"] as? String { assetURL = URL(string: u) }
+                    }
+                }
+                self.latestVersion = remote
+                self.latestDownloadURL = assetURL
+                let cur = currentVersion()
+                if isNewerVersion(remote, than: cur) && assetURL != nil {
+                    if !userInitiated && UserDefaults.standard.string(forKey: "skippedVersion") == remote { return }
+                    self.promptUpdate(remote: remote, current: cur)
+                } else if userInitiated {
+                    self.showInfo("JCarlos is up to date.\nYou have version " + cur + ".")
+                }
+            }
+        }.resume()
+    }
+
+    func promptUpdate(remote: String, current: String) {
+        let alert = NSAlert()
+        alert.messageText = "JCarlos " + remote + " is available"
+        alert.informativeText = "You have version " + current + ". Update now and the app will restart by itself."
+        alert.addButton(withTitle: "Update Now")
+        alert.addButton(withTitle: "Later")
+        if alert.runModal() == .alertFirstButtonReturn {
+            if let url = latestDownloadURL {
+                installUpdate(from: url)
+            }
+        } else {
+            UserDefaults.standard.set(remote, forKey: "skippedVersion")
+        }
+    }
+
+    func showInfo(_ text: String) {
+        let alert = NSAlert()
+        alert.messageText = "JCarlos"
+        alert.informativeText = text
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    func installUpdate(from url: URL) {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("JCarlosUpdate-" + UUID().uuidString)
+        URLSession.shared.downloadTask(with: url) { [weak self] tempURL, _, error in
+            guard let self = self else { return }
+            guard let tempURL = tempURL, error == nil else {
+                DispatchQueue.main.async { self.showInfo("The update download failed. Check your internet and try again.") }
+                return
+            }
+            do {
+                try fm.createDirectory(at: work, withIntermediateDirectories: true)
+                let zip = work.appendingPathComponent("update.zip")
+                try fm.moveItem(at: tempURL, to: zip)
+                let unzipped = work.appendingPathComponent("unzipped")
+                try fm.createDirectory(at: unzipped, withIntermediateDirectories: true)
+                let ditto = Process()
+                ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                ditto.arguments = ["-x", "-k", zip.path, unzipped.path]
+                try ditto.run()
+                ditto.waitUntilExit()
+                let newApp = unzipped.appendingPathComponent("JCarlos.app")
+                guard ditto.terminationStatus == 0, fm.fileExists(atPath: newApp.path) else {
+                    throw NSError(domain: "JCarlos", code: 1)
+                }
+                let current = Bundle.main.bundleURL
+                let staged = current.deletingLastPathComponent().appendingPathComponent("JCarlos-new.app")
+                try? fm.removeItem(at: staged)
+                try fm.copyItem(at: newApp, to: staged)
+                try fm.trashItem(at: current, resultingItemURL: nil)
+                try fm.moveItem(at: staged, to: current)
+                let open = Process()
+                open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                open.arguments = ["-n", current.path]
+                try open.run()
+                DispatchQueue.main.async {
+                    NSApp.terminate(nil)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.showInfo("The update could not be installed. Move JCarlos to your Applications folder and try again.")
+                }
+            }
+        }.resume()
     }
 }
 
