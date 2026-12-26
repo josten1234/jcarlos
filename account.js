@@ -2,9 +2,23 @@
 (function () {
   const state = { user: null };
 
+  function saveRole(role) {
+    try {
+      localStorage.setItem("jcarlos_role", role || "user");
+    } catch (e) {}
+    if (role === "artist" || role === "admin") document.documentElement.dataset.role = role;
+    else delete document.documentElement.dataset.role;
+  }
+
   function bind(user) {
     state.user = user;
+    saveRole(user.role);
     const el = (id) => document.getElementById(id);
+    // Show Studio and Admin straight away, on every page.
+    const studioNav = el("studioNav");
+    if (studioNav) studioNav.hidden = !(user.role === "artist" || user.role === "admin");
+    const adminNav = el("adminNav");
+    if (adminNav) adminNav.hidden = user.role !== "admin";
     const avatar = el("accountAvatar");
     const fallback = el("accountAvatarFallback");
     const name = el("accountUser");
@@ -44,6 +58,9 @@
       out.addEventListener("click", async () => {
         try {
           await fetch("/api/logout", { method: "POST" });
+        } catch (err) {}
+        try {
+          localStorage.removeItem("jcarlos_role");
         } catch (err) {}
         location.href = "/login.html";
       });
@@ -114,6 +131,9 @@
         logout.addEventListener("click", async () => {
           try {
             await fetch("/api/logout", { method: "POST" });
+          } catch (err) {}
+          try {
+            localStorage.removeItem("jcarlos_role");
           } catch (err) {}
           location.href = "/login.html";
         });
