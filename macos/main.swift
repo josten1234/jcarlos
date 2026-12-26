@@ -3,7 +3,7 @@ import WebKit
 import MediaPlayer
 
 let siteURL = URL(string: "https://jcarlos-i1l3.onrender.com/")!
-let repoLatestRelease = URL(string: "https://api.github.com/repos/josten1234/jcarlos/releases/latest")!
+let repoReleases = URL(string: "https://api.github.com/repos/josten1234/jcarlos/releases?per_page=20")!
 let updateAssetName = "JCarlos-mac.zip"
 
 // ---------- Version helpers ----------
@@ -549,7 +549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func fetchLatestRelease(completion: @escaping (UpdateOutcome) -> Void) {
-        var req = URLRequest(url: repoLatestRelease)
+        var req = URLRequest(url: repoReleases)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("JCarlosApp", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 20
@@ -557,24 +557,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 guard let data = data, error == nil,
-                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let tag = json["tag_name"] as? String
+                      let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
                 else {
                     completion(.failed)
                     return
                 }
-                let remote = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-                var assetURL: URL?
-                if let assets = json["assets"] as? [[String: Any]] {
-                    for a in assets where (a["name"] as? String) == updateAssetName {
-                        if let u = a["browser_download_url"] as? String { assetURL = URL(string: u) }
+                // Find the newest release that has a Mac app file (Windows-only releases are skipped).
+                let cur = currentVersion()
+                var bestVersion: String?
+                var bestURL: URL?
+                for release in list {
+                    guard let tag = release["tag_name"] as? String else { continue }
+                    let remote = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+                    guard isNewerVersion(remote, than: cur) else { continue }
+                    var assetURL: URL?
+                    if let assets = release["assets"] as? [[String: Any]] {
+                        for a in assets where (a["name"] as? String) == updateAssetName {
+                            if let u = a["browser_download_url"] as? String { assetURL = URL(string: u) }
+                        }
+                    }
+                    guard let found = assetURL else { continue }
+                    if bestVersion == nil || isNewerVersion(remote, than: bestVersion!) {
+                        bestVersion = remote
+                        bestURL = found
                     }
                 }
-                self.latestVersion = remote
-                self.latestDownloadURL = assetURL
-                let cur = currentVersion()
-                if isNewerVersion(remote, than: cur) && assetURL != nil {
-                    completion(.available(remote))
+                if let bv = bestVersion, let bu = bestURL {
+                    self.latestVersion = bv
+                    self.latestDownloadURL = bu
+                    completion(.available(bv))
                 } else {
                     completion(.upToDate(cur))
                 }

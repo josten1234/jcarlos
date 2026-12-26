@@ -17,9 +17,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build JCarlos.app
-        env:
-          APP_VERSION: "1.0.${{ github.run_number }}"
-        run: bash macos/build.sh
+        run: APP_VERSION="1.0.$(git rev-list --count HEAD)" bash macos/build.sh
 
       - name: Zip the app
         run: ditto -c -k --keepParent "macos/build/JCarlos.app" "JCarlos-mac.zip"
@@ -34,9 +32,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" "JCarlos-mac.zip#JCarlos-mac.zip" \
-            --repo "${{ github.repository }}" \
-            --title "JCarlos $TAG" \
-            --notes "Mac app build $TAG" \
-            --latest
+          TAG="v1.0.$(git rev-list --count HEAD)"
+          gh release create "$TAG" --repo "${{ github.repository }}" --title "JCarlos $TAG" --notes "JCarlos $TAG" --latest >/dev/null 2>&1 || true
+          gh release upload "$TAG" "JCarlos-mac.zip#JCarlos-mac.zip" --repo "${{ github.repository }}" --clobber

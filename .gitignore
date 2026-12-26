@@ -2,5 +2,8 @@
 data/
 __pycache__/
 macos/build/
+windows/publish/
+windows/JCarlos/bin/
+windows/JCarlos/obj/
 .freebuff/
 .cloud-attachments/
