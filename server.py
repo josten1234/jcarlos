@@ -1445,6 +1445,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"error": "Track not found."})
             if track.get("artist") != user["username"] and user["role"] != "admin":
                 return self.send_json(403, {"error": "You can only edit your own tracks."})
+            if "artist" in data and user["role"] == "admin":
+                # Admins can assign a track to another artist or admin account.
+                target_username = str(data.get("artist") or "").strip()
+                if not target_username:
+                    return self.send_json(400, {"error": "Choose an artist."})
+                status, listing = sb_request(
+                    "GET", "/auth/v1/admin/users?per_page=1000", token=SB_SERVICE, apikey=SB_SERVICE
+                )
+                if status != 200:
+                    return self.send_json(502, {"error": sb_message(listing, "Could not load the accounts.")})
+                target = None
+                for u in listing.get("users") or []:
+                    info = user_from_sb(u)
+                    if info["username"].lower() == target_username.lower():
+                        target = info
+                        break
+                if not target:
+                    return self.send_json(404, {"error": "Artist account not found."})
+                if target["role"] not in ("artist", "admin"):
+                    return self.send_json(400, {"error": "A track can only belong to an artist or admin account."})
+                track["artist"] = target["username"]
+                track["artistName"] = target["display_name"] or target["username"]
             if "title" in data:
                 title = str(data.get("title") or "").strip()
                 if not title:

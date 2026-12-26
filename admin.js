@@ -12,6 +12,7 @@ const adminTracksMsg = $("adminTracksMsg");
 
 const ROLE_LABELS = { user: "User", artist: "Artist", admin: "Admin" };
 let me = null;
+let allUsers = [];
 
 function fmtDate(value) {
   if (!value) return "—";
@@ -21,6 +22,7 @@ function fmtDate(value) {
 }
 
 function flash(el, text, kind) {
+  el.hidden = false;
   el.textContent = text;
   el.className = "form-msg" + (kind ? " " + kind : "");
 }
@@ -40,7 +42,8 @@ async function init() {
   me = user;
   const studioNav = $("studioNav");
   if (studioNav) studioNav.hidden = false;
-  await Promise.all([loadUsers(), loadTracks()]);
+  await loadUsers();
+  await loadTracks();
 }
 
 async function loadUsers() {
@@ -59,6 +62,7 @@ async function loadUsers() {
 }
 
 function renderUsers(users) {
+  allUsers = users;
   userRows.innerHTML = "";
   users.forEach((u) => {
     const tr = document.createElement("tr");
@@ -282,9 +286,56 @@ function renderTracks(tracks) {
       del.className = "btn-small";
       del.textContent = "Delete";
       del.addEventListener("click", () => deleteTrack(track));
-      li.append(cover, meta, del);
+
+      const actions = document.createElement("div");
+      actions.className = "row-actions track-actions";
+      const select = document.createElement("select");
+      select.className = "role-select";
+      select.setAttribute("aria-label", "Artist for " + track.title);
+      const current = track.artist || "";
+      const options = allUsers.filter((u) => u.role === "artist" || u.role === "admin");
+      if (current && !options.some((u) => u.username === current)) {
+        options.unshift({ username: current, display_name: track.artistName || current });
+      }
+      options.forEach((u) => {
+        const opt = document.createElement("option");
+        opt.value = u.username;
+        opt.textContent =
+          u.display_name && u.display_name !== u.username
+            ? u.display_name + " (@" + u.username + ")"
+            : u.username;
+        if (u.username === current) opt.selected = true;
+        select.appendChild(opt);
+      });
+      select.addEventListener("change", () => assignArtist(track, select));
+      actions.append(select, del);
+      li.append(cover, meta, actions);
       adminTracks.appendChild(li);
     });
+}
+
+async function assignArtist(track, select) {
+  const username = select.value;
+  flash(adminTracksMsg, "", "");
+  try {
+    const res = await fetch("/api/tracks/" + track.id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ artist: username }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      flash(adminTracksMsg, data.error || "Could not assign the artist.", "error");
+      await loadTracks();
+      return;
+    }
+    const name = (data.track && data.track.artistName) || username;
+    await loadTracks();
+    flash(adminTracksMsg, `"${track.title}" is now by ${name}.`, "success");
+  } catch (err) {
+    flash(adminTracksMsg, "Cannot reach the server.", "error");
+    await loadTracks();
+  }
 }
 
 async function deleteTrack(track) {
