@@ -104,7 +104,6 @@
         };
         link("/profile.html", "View Profile");
         link("/settings.html", "Settings");
-        if (u.role === "artist" || u.role === "admin") link("/upload.html", "Studio");
         if (u.role === "admin") link("/admin.html", "Admin");
         const logout = document.createElement("button");
         logout.type = "button";
