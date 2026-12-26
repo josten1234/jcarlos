@@ -1313,3 +1313,76 @@ select:focus,
 .repeat-btn[aria-pressed="true"] { color: var(--accent); }
 .repeat-one-mark { display: none; position: absolute; right: 1px; bottom: 1px; font-size: 9px; font-weight: 700; line-height: 1; }
 .repeat-btn.one .repeat-one-mark { display: block; }
+.swatch-apple { background: linear-gradient(135deg, #1d1d1f, #fa2d48 55%, #ffb3c0); }
+
+/* ============ Apple theme: light, Apple Music style ============ */
+:root[data-theme="apple"] {
+  --bg: #f5f5f7;
+  --bg-soft: #ffffff;
+  --card: #ffffff;
+  --line: #e3e3e8;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --accent: #fa2d48;
+  --accent-2: #ff6b81;
+  --glow-a: rgba(250, 45, 72, 0.06);
+  --glow-b: rgba(255, 150, 170, 0.05);
+  --field: #ffffff;
+  --well: #f2f2f7;
+  --well-hover: #e8e8ed;
+  --line-strong: #d2d2d7;
+  --chip: #ffe5e9;
+  --ink: #ffffff;
+  --track-active: #fff0f2;
+  --placeholder: #8e8e93;
+  --player-bg: rgba(255, 255, 255, 0.94);
+  --hover-tint: rgba(0, 0, 0, 0.05);
+  --radius: 16px;
+  --maxw: 1100px;
+}
+:root[data-theme="apple"] body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme="apple"] .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  max-width: none;
+  padding-left: 32px;
+  padding-right: 32px;
+  background: rgba(245, 245, 247, 0.85);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-theme="apple"] .nav { background: #e9e9ee; border-color: transparent; }
+:root[data-theme="apple"] .nav a[aria-current="page"] {
+  background: #ffffff;
+  color: #1d1d1f;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+:root[data-theme="apple"] .hero { padding-top: 64px; }
+:root[data-theme="apple"] .hero h1 {
+  font-size: clamp(2.3rem, 6vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: #1d1d1f;
+}
+:root[data-theme="apple"] .eyebrow { text-transform: none; letter-spacing: 0.06em; font-size: 0.95rem; }
+:root[data-theme="apple"] .tracks h2,
+:root[data-theme="apple"] .recent h2,
+:root[data-theme="apple"] .about h2 { font-size: 1.6rem; letter-spacing: -0.025em; }
+:root[data-theme="apple"] .track { border-radius: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+:root[data-theme="apple"] .track-cover,
+:root[data-theme="apple"] .recent-cover { border-radius: 8px; }
+:root[data-theme="apple"] .player {
+  background: var(--player-bg);
+  border-radius: 18px;
+  padding: 12px 22px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+:root[data-theme="apple"] .player-cover { background: linear-gradient(135deg, #ffd1da, #ffecd2); }
+:root[data-theme="apple"] .play-btn,
+:root[data-theme="apple"] .play-btn:hover { background: #fa2d48; color: #ffffff; }
+:root[data-theme="apple"] .btn-primary { box-shadow: 0 6px 18px rgba(250, 45, 72, 0.28); }

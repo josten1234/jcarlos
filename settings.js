@@ -82,7 +82,7 @@
 
   // ---- Themes ----
   const THEME_KEY = "jcarlos_theme";
-  const THEMES = ["night", "ocean", "rose", "forest"];
+  const THEMES = ["night", "ocean", "rose", "forest", "apple"];
   const grid = document.getElementById("themeGrid");
 
   function applyTheme(t) {

@@ -158,6 +158,52 @@ namespace JCarlos
                 prev: function () { var b = document.getElementById('prevBtn'); if (b) b.click(); },
                 seek: function (sec) { var a = document.getElementById('audio'); if (a && isFinite(sec)) { a.currentTime = sec; } }
               };
+              window.__jcUpdatePrompt = function (version, current) {
+                try {
+                  var old = document.getElementById('jcUpdateToast');
+                  if (old) old.remove();
+                  var box = document.createElement('div');
+                  box.id = 'jcUpdateToast';
+                  box.setAttribute('role', 'dialog');
+                  box.setAttribute('aria-label', 'Update available');
+                  box.style.cssText = 'position:fixed;right:16px;bottom:104px;z-index:60;width:min(340px,calc(100vw - 32px));background:var(--card,#171425);color:var(--text,#f2eefc);border:1px solid var(--line,#2e2942);border-radius:16px;padding:16px 16px 14px;box-shadow:0 18px 44px rgba(0,0,0,.45);font-family:inherit;';
+                  var h = document.createElement('p');
+                  h.textContent = 'Update available';
+                  h.style.cssText = 'margin:0 0 4px;font-weight:700;font-size:1rem;';
+                  var t = document.createElement('p');
+                  t.textContent = 'JCarlos ' + version + ' is ready. You have version ' + current + '.';
+                  t.style.cssText = 'margin:0 0 12px;font-size:.88rem;line-height:1.45;opacity:.8;';
+                  var row = document.createElement('div');
+                  row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;';
+                  var later = document.createElement('button');
+                  later.type = 'button';
+                  later.textContent = 'Later';
+                  later.style.cssText = 'border:1px solid var(--line,#2e2942);background:transparent;color:var(--text,#f2eefc);border-radius:999px;padding:8px 14px;font:inherit;font-size:.85rem;cursor:pointer;';
+                  var now = document.createElement('button');
+                  now.type = 'button';
+                  now.textContent = 'Update now';
+                  now.style.cssText = 'border:0;background:linear-gradient(120deg,var(--accent,#b388ff),var(--accent-2,#ffb86b));color:var(--ink,#140f1e);border-radius:999px;padding:8px 16px;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer;';
+                  function send(msg) {
+                    try {
+                      if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(msg);
+                    } catch (e) {}
+                  }
+                  later.addEventListener('click', function () { send({ action: 'laterUpdate' }); box.remove(); });
+                  now.addEventListener('click', function () {
+                    now.disabled = true;
+                    later.disabled = true;
+                    now.textContent = 'Updating…';
+                    t.textContent = 'Downloading and installing the update. The app will restart by itself.';
+                    send({ action: 'installUpdate' });
+                  });
+                  row.appendChild(later);
+                  row.appendChild(now);
+                  box.appendChild(h);
+                  box.appendChild(t);
+                  box.appendChild(row);
+                  document.body.appendChild(box);
+                } catch (e) {}
+              };
             })();
             """;
 
@@ -539,6 +585,8 @@ namespace JCarlos
                 case "checkUpdate":
                     _ = CheckUpdateFromPageAsync();
                     break;
+                case "laterUpdate":
+                    break;
                 case "installUpdate":
                     _ = InstallUpdateFromPageAsync();
                     break;
@@ -627,6 +675,19 @@ namespace JCarlos
             }
         }
 
+        void ShowUpdatePrompt(UpdateCheckResult r)
+        {
+            if (!initialized) return;
+            try
+            {
+                web.CoreWebView2.ExecuteScriptAsync(
+                    "window.__jcUpdatePrompt && window.__jcUpdatePrompt(" +
+                    JsonSerializer.Serialize(r.Version ?? "") + "," +
+                    JsonSerializer.Serialize(Program.CurrentVersion) + ")");
+            }
+            catch { }
+        }
+
         async void AutoCheckUpdates()
         {
             if (!AppSettings.Data.AutoUpdateCheck) return;
@@ -636,21 +697,8 @@ namespace JCarlos
             AppSettings.Save();
             var r = await FetchLatestAsync();
             if (!r.Ok || !r.Available) return;
-            if (AppSettings.Data.SkippedVersion == r.Version) return;
-            var ans = MessageBox.Show(this,
-                "JCarlos " + r.Version + " is available. You have version " + Program.CurrentVersion +
-                ". Update now and the app will restart by itself.",
-                "JCarlos", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-            if (ans == DialogResult.Yes)
-            {
-                var err = await InstallUpdateAsync(r.Url, null);
-                if (err != null) MessageBox.Show(this, err, "JCarlos");
-            }
-            else
-            {
-                AppSettings.Data.SkippedVersion = r.Version;
-                AppSettings.Save();
-            }
+            // Only show a small popup. The user decides when to update.
+            ShowUpdatePrompt(r);
         }
 
         public async Task<string> InstallUpdateAsync(string url, Action<string> progress)
