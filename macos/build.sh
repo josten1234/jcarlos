@@ -17,8 +17,10 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-# Compile the app (uses only the macOS Cocoa and WebKit frameworks)
-swiftc -O -framework Cocoa -framework WebKit main.swift -o "$APP/Contents/MacOS/JCarlos"
+# Compile the app for both Apple Silicon and Intel Macs (Cocoa and WebKit only)
+swiftc -O -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit main.swift -o build/JCarlos-arm64
+swiftc -O -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit main.swift -o build/JCarlos-x86_64
+lipo -create build/JCarlos-arm64 build/JCarlos-x86_64 -output "$APP/Contents/MacOS/JCarlos"
 cp Info.plist "$APP/Contents/Info.plist"
 
 # Ad-hoc signature, so Apple Silicon Macs run it. It is not notarized by Apple.
