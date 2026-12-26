@@ -176,6 +176,11 @@
   if (window.NW && NW.ready) {
     NW.ready.then((user) => {
       if (!user) return;
+      // Show Studio and Admin links for the roles that can use them, like the other pages do.
+      const studioNav = document.getElementById("studioNav");
+      const adminNav = document.getElementById("adminNav");
+      if (studioNav) studioNav.hidden = !(user.role === "artist" || user.role === "admin");
+      if (adminNav) adminNav.hidden = user.role !== "admin";
       loadApps();
     });
   }
