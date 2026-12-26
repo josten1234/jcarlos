@@ -5,6 +5,7 @@ let shuffleOn = false;
 let likedOnly = false;
 let seeking = false;
 let rows = [];
+let playStatTrackId = null; // counts one play when a track first starts playing
 
 const $ = (id) => document.getElementById(id);
 const audio = $("audio");
@@ -270,11 +271,12 @@ function updateRowStates() {
   });
 }
 
-function loadTrack(id, keepQueue) {
+function loadTrack(id, keepQueue, autoplay) {
   const track = trackById(id);
   if (!track) return;
   if (!keepQueue) queue = buildQueue();
   currentId = id;
+  playStatTrackId = id;
   try { localStorage.setItem("jcarlos_last_track", id); } catch (err) {}
   audio.src = "/media/" + id;
   playerTitle.textContent = track.title;
@@ -293,8 +295,12 @@ function loadTrack(id, keepQueue) {
   url.searchParams.delete("playlist");
   url.searchParams.set("track", id);
   history.replaceState(null, "", url);
-  sendStat(id, "play");
-  audio.play().catch(() => {});
+  if (autoplay === false) {
+    // Load the track ready in the player, but wait for the user to press play.
+    syncState();
+  } else {
+    audio.play().catch(() => {});
+  }
 }
 
 function toggleTrack(id) {
@@ -375,7 +381,13 @@ function updateMediaPosition() {
   } catch (err) {}
 }
 
-audio.addEventListener("play", syncState);
+audio.addEventListener("play", () => {
+  syncState();
+  if (playStatTrackId && playStatTrackId === currentId) {
+    playStatTrackId = null;
+    sendStat(currentId, "play");
+  }
+});
 audio.addEventListener("pause", syncState);
 audio.addEventListener("ended", () => {
   if (currentId) sendStat(currentId, "complete");
@@ -531,11 +543,11 @@ async function init() {
   const playlistId = params.get("playlist");
   const trackId = params.get("track");
   if (playlistId) await startPlaylist(playlistId);
-  else if (trackId && trackById(trackId)) loadTrack(trackId);
+  else if (trackId && trackById(trackId)) loadTrack(trackId, false, false);
   else if (sitePrefs().rememberTrack) {
     try {
       const last = localStorage.getItem("jcarlos_last_track");
-      if (last && trackById(last)) loadTrack(last);
+      if (last && trackById(last)) loadTrack(last, false, false);
     } catch (err) {}
   }
 }
