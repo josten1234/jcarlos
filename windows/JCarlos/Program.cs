@@ -172,6 +172,7 @@ namespace JCarlos
 
             web = new WebView2 { Dock = DockStyle.Fill };
             Controls.Add(web);
+            SetupMenuBar();
 
             SetupTray();
             Shown += async (s, e) => await InitAsync();
@@ -195,6 +196,45 @@ namespace JCarlos
             tray.DoubleClick += (s, e) => ShowApp();
             tray.Visible = true;
         }
+
+        void SetupMenuBar()
+        {
+            var strip = new MenuStrip();
+
+            var appItem = new ToolStripMenuItem("JCarlos");
+            var settingsItem = new ToolStripMenuItem("Settings…");
+            settingsItem.ShortcutKeys = Keys.Control | Keys.Oemcomma;
+            settingsItem.Click += (s, e) => OpenSettings();
+            appItem.DropDownItems.Add(settingsItem);
+            appItem.DropDownItems.Add(new ToolStripSeparator());
+            appItem.DropDownItems.Add("Exit", null, (s, e) => { exiting = true; tray.Visible = false; Close(); });
+
+            var playbackItem = new ToolStripMenuItem("Playback");
+            var pp = new ToolStripMenuItem("Play / Pause", null, (s, e) => TogglePlayPause());
+            pp.ShortcutKeys = Keys.Control | Keys.Space;
+            var nx = new ToolStripMenuItem("Next Track", null, (s, e) => NextTrack());
+            nx.ShortcutKeys = Keys.Control | Keys.Right;
+            var pv = new ToolStripMenuItem("Previous Track", null, (s, e) => PreviousTrack());
+            pv.ShortcutKeys = Keys.Control | Keys.Left;
+            playbackItem.DropDownItems.AddRange(new ToolStripItem[] { pp, nx, pv });
+
+            var viewItem = new ToolStripMenuItem("View");
+            var reload = new ToolStripMenuItem("Reload", null, (s, e) => ReloadPage());
+            reload.ShortcutKeys = Keys.Control | Keys.R;
+            var back = new ToolStripMenuItem("Back", null, (s, e) => GoBack());
+            back.ShortcutKeys = Keys.Alt | Keys.Left;
+            var fwd = new ToolStripMenuItem("Forward", null, (s, e) => GoForward());
+            fwd.ShortcutKeys = Keys.Alt | Keys.Right;
+            viewItem.DropDownItems.AddRange(new ToolStripItem[] { reload, back, fwd });
+
+            strip.Items.AddRange(new ToolStripItem[] { appItem, playbackItem, viewItem });
+            MainMenuStrip = strip;
+            Controls.Add(strip);
+        }
+
+        void ReloadPage() { if (initialized) web.CoreWebView2.Reload(); }
+        void GoBack() { if (initialized && web.CoreWebView2.CanGoBack) web.CoreWebView2.GoBack(); }
+        void GoForward() { if (initialized && web.CoreWebView2.CanGoForward) web.CoreWebView2.GoForward(); }
 
         void ShowApp()
         {
