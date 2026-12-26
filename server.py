@@ -900,7 +900,7 @@ class Handler(BaseHTTPRequestHandler):
             counts = like_counts_of(likes)
             return self.send_json(200, {"tracks": [public_track(t, user, liked_ids, verified, counts) for t in tracks]})
 
-        artist_match = re.fullmatch(r"/api/artists/([A-Za-z0-9_]{3,24})", path)
+        artist_match = re.fullmatch(r"/api/artists/([A-Za-z0-9_]{2,24})", path)
         if artist_match:
             user = self.current_user()
             if not user:
