@@ -66,6 +66,18 @@
     </section>
 
     <section class="admin-panel">
+      <h2>Create account password</h2>
+      <p class="panel-text">The small Create an account button on the login page asks for this password. Give it only to people who may make their own account. New accounts can listen only; you still make artists here.</p>
+      <p class="panel-text small-note" id="gateStatus"></p>
+      <div class="btn-row">
+        <input class="search-input" id="gatePassword" type="text" autocomplete="off" placeholder="New password, at least 6 characters" aria-label="New create-account password" />
+        <button class="btn-primary" id="gateSaveBtn" type="button">Save password</button>
+        <button class="btn-secondary" id="gateRemoveBtn" type="button" hidden>Turn off</button>
+      </div>
+      <p class="form-msg" id="gateMsg" role="status"></p>
+    </section>
+
+    <section class="admin-panel">
       <h2>Accounts</h2>
       <p class="panel-text">Change a role, pause an account (the person cannot log in while paused), edit the display name and bio, set a new password, or delete an account. You cannot change your own role or delete an admin.</p>
       <div class="table-wrap">

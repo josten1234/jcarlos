@@ -9,6 +9,8 @@ The service role key stays on this server and is never sent to the browser.
 """
 import base64
 import binascii
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -46,6 +48,8 @@ PUBLIC_PATHS = {
     "/login.js",
     "/style.css",
     "/api/login",
+    "/api/register",
+    "/api/register/check",
     "/manifest.webmanifest",
     "/logo.svg",
     "/sw.js",
@@ -91,6 +95,7 @@ AVATAR_BUCKET = "avatars"
 TRACKS_KEY = "data/tracks.json"
 LIKES_KEY = "data/likes.json"
 PLAYLISTS_KEY = "data/playlists.json"
+SIGNUP_KEY = "data/signup.json"
 MAX_JSON = 10_000
 MAX_UPLOAD_JSON = 75_000_000
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
@@ -124,6 +129,7 @@ SB_SERVICE = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 EMAIL_DOMAIN = os.environ.get("ACCOUNT_EMAIL_DOMAIN", "nightwave.local")
 ADMIN_USERNAME = (os.environ.get("ADMIN_USERNAME") or "").strip()
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD") or ""
+SIGNUP_ENV_PASSWORD = (os.environ.get("SIGNUP_PASSWORD") or "").strip()
 
 CONFIG_ERROR = (
     "The server is not connected to Supabase yet. Add SUPABASE_URL, "
@@ -347,6 +353,43 @@ def read_doc(key, default):
 
 def write_doc(key, obj):
     return storage_upload(MUSIC_BUCKET, key, json.dumps(obj).encode("utf-8"), "application/json")
+
+
+# ---------- create-account password (gate for the login page button) ----------
+
+def hash_gate_password(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), 120000).hex()
+    return {"salt": salt, "hash": digest}
+
+
+def read_signup_gate():
+    data = read_doc(SIGNUP_KEY, {})
+    if isinstance(data, dict) and data.get("hash") and data.get("salt"):
+        return data
+    return None
+
+
+def signup_gate_configured():
+    return bool(SIGNUP_ENV_PASSWORD or read_signup_gate())
+
+
+def check_signup_gate(password):
+    """True when the given create-account password is right. An admin-set password wins over the env one."""
+    if not password:
+        return False
+    stored = read_signup_gate()
+    if stored:
+        try:
+            calc = hashlib.pbkdf2_hmac(
+                "sha256", password.encode("utf-8"), bytes.fromhex(stored["salt"]), 120000
+            ).hex()
+        except (ValueError, KeyError):
+            return False
+        return hmac.compare_digest(calc, stored.get("hash") or "")
+    if SIGNUP_ENV_PASSWORD:
+        return hmac.compare_digest(password, SIGNUP_ENV_PASSWORD)
+    return False
 
 
 def read_likes():
@@ -818,6 +861,18 @@ class Handler(BaseHTTPRequestHandler):
             users.sort(key=lambda u: u.get("created_at") or "")
             return self.send_json(200, {"users": users})
 
+        if path == "/api/admin/settings":
+            admin = self.current_user()
+            if not admin:
+                return self.send_json(401, {"error": "Not logged in"})
+            if admin["role"] != "admin":
+                return self.send_json(403, {"error": "Admin only"})
+            stored = read_signup_gate()
+            return self.send_json(200, {
+                "createAccountPasswordSet": bool(stored or SIGNUP_ENV_PASSWORD),
+                "source": "admin" if stored else ("env" if SIGNUP_ENV_PASSWORD else "none"),
+            })
+
         if path in PUBLIC_PATHS:
             if path.startswith("/api/"):
                 return self.send_json(405, {"error": "Method not allowed"})
@@ -873,6 +928,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/login":
             return self.api_login()
 
+        if path == "/api/register/check":
+            return self.api_register_check()
+
+        if path == "/api/register":
+            return self.api_register()
+
         user = self.current_user()
         if path == "/api/logout":
             cookies = self.cookies()
@@ -892,6 +953,11 @@ class Handler(BaseHTTPRequestHandler):
             if user["role"] != "admin":
                 return self.send_json(403, {"error": "Admin only"})
             return self.api_admin_create_user()
+
+        if path == "/api/admin/settings":
+            if user["role"] != "admin":
+                return self.send_json(403, {"error": "Admin only"})
+            return self.api_admin_update_settings()
 
         if path == "/api/tracks":
             if user["role"] not in ("artist", "admin"):
@@ -1026,6 +1092,89 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "This account is paused. Ask the admin."})
         login_cleared(user_key)
         return self.send_json(200, {"user": user}, headers=[("Set-Cookie", c) for c in cookies])
+
+    # ---------- public create-account (gated by the create-account password) ----------
+
+    def api_register_check(self):
+        if not is_configured():
+            return self.send_json(503, {"error": CONFIG_ERROR})
+        data = self.read_json()
+        gate = str(data.get("accountPassword") or "")
+        gate_key = f"reg:{self.client_ip()}"
+        if login_blocked(gate_key, LOGIN_MAX_USER):
+            return self.send_json(429, {"error": "Too many wrong tries. Wait 10 minutes and try again."})
+        if not signup_gate_configured():
+            return self.send_json(403, {"error": "Account creation is turned off. Ask the admin."})
+        if not check_signup_gate(gate):
+            login_failed(gate_key)
+            return self.send_json(401, {"error": "Wrong create-account password."})
+        login_cleared(gate_key)
+        return self.send_json(200, {"ok": True})
+
+    def api_register(self):
+        if not is_configured():
+            return self.send_json(503, {"error": CONFIG_ERROR})
+        data = self.read_json()
+        gate = str(data.get("accountPassword") or "")
+        username = str(data.get("username") or "").strip()
+        password = str(data.get("password") or "")
+        gate_key = f"reg:{self.client_ip()}"
+        if login_blocked(gate_key, LOGIN_MAX_USER):
+            return self.send_json(429, {"error": "Too many wrong tries. Wait 10 minutes and try again."})
+        if not signup_gate_configured():
+            return self.send_json(403, {"error": "Account creation is turned off. Ask the admin."})
+        if not check_signup_gate(gate):
+            login_failed(gate_key)
+            return self.send_json(401, {"error": "Wrong create-account password."})
+        login_cleared(gate_key)
+        if not USERNAME_RE.fullmatch(username):
+            return self.send_json(400, {"error": "Username must be 3 to 24 letters, numbers or _."})
+        if len(password) < 6:
+            return self.send_json(400, {"error": "Password must have at least 6 characters."})
+        if len(password) > 100:
+            return self.send_json(400, {"error": "Password is too long."})
+        status, result = sb_request(
+            "POST",
+            "/auth/v1/admin/users",
+            body={
+                "email": username_to_email(username),
+                "password": password,
+                "email_confirm": True,
+                "user_metadata": {"username": username},
+                "app_metadata": {"role": "user", "username": username},
+            },
+            token=SB_SERVICE,
+            apikey=SB_SERVICE,
+        )
+        if status not in (200, 201):
+            if status == 0:
+                return self.send_json(502, {"error": "Cannot reach Supabase."})
+            msg = sb_message(result, "").lower()
+            if status == 422 or "already" in msg or "registered" in msg or "exists" in msg:
+                return self.send_json(400, {"error": "That username is taken."})
+            return self.send_json(502, {"error": sb_message(result, "Could not create the account.")})
+        return self.send_json(201, {"user": user_from_sb(result)})
+
+    def api_admin_update_settings(self):
+        data = self.read_json()
+        if data.get("removeCreateAccountPassword"):
+            if not write_doc(SIGNUP_KEY, {}):
+                return self.send_json(502, {"error": "Could not save the setting. Try again."})
+        elif "createAccountPassword" in data:
+            gate = str(data.get("createAccountPassword") or "")
+            if len(gate) < 6:
+                return self.send_json(400, {"error": "The create-account password must have at least 6 characters."})
+            if len(gate) > 100:
+                return self.send_json(400, {"error": "That password is too long."})
+            if not write_doc(SIGNUP_KEY, hash_gate_password(gate)):
+                return self.send_json(502, {"error": "Could not save the setting. Try again."})
+        else:
+            return self.send_json(400, {"error": "Nothing to change."})
+        stored = read_signup_gate()
+        return self.send_json(200, {
+            "createAccountPasswordSet": bool(stored or SIGNUP_ENV_PASSWORD),
+            "source": "admin" if stored else ("env" if SIGNUP_ENV_PASSWORD else "none"),
+        })
 
     def api_admin_create_user(self):
         data = self.read_json()

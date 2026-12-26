@@ -35,7 +35,33 @@
       <p class="form-msg error" id="loginError" role="alert"></p>
       <button class="btn-primary auth-submit" id="loginBtn" type="submit">Log in</button>
     </form>
-    <p class="auth-note">No account? Ask the admin to create one for you.</p>
+    <p class="auth-note" id="loginNote">No account? Ask the admin to create one for you.</p>
+    <button class="btn-secondary auth-small-btn" id="showRegisterBtn" type="button">Create an account</button>
+    <div id="registerWrap" hidden>
+      <p class="auth-text">Enter the create-account password from the admin.</p>
+      <form id="gateForm" novalidate>
+        <label class="field">
+          <span>Create-account password</span>
+          <input id="gatePassword" type="password" autocomplete="off" required />
+        </label>
+        <p class="form-msg error" id="gateError" role="alert"></p>
+        <button class="btn-primary auth-submit" id="gateBtn" type="submit">Continue</button>
+      </form>
+      <form id="registerForm" novalidate hidden>
+        <p class="form-msg success" id="gateOk" role="status">Password is right. Make your account.</p>
+        <label class="field">
+          <span>Username</span>
+          <input id="regUsername" type="text" autocomplete="username" placeholder="3–24 letters, numbers or _" required />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="regPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters" required />
+        </label>
+        <p class="form-msg error" id="regError" role="alert"></p>
+        <button class="btn-primary auth-submit" id="regBtn" type="submit">Create account</button>
+      </form>
+      <button class="btn-secondary auth-submit" id="backLoginBtn" type="button">Back to log in</button>
+    </div>
   </main>
   <script src="login.js"></script>
 </body>

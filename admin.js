@@ -9,6 +9,11 @@ const userRows = $("userRows");
 const listMsg = $("listMsg");
 const adminTracks = $("adminTracks");
 const adminTracksMsg = $("adminTracksMsg");
+const gateStatus = $("gateStatus");
+const gatePassword = $("gatePassword");
+const gateSaveBtn = $("gateSaveBtn");
+const gateRemoveBtn = $("gateRemoveBtn");
+const gateMsg = $("gateMsg");
 
 const ROLE_LABELS = { user: "User", artist: "Artist", admin: "Admin" };
 let me = null;
@@ -44,6 +49,7 @@ async function init() {
   if (studioNav) studioNav.hidden = false;
   await loadUsers();
   await loadTracks();
+  loadGate();
 }
 
 async function loadUsers() {
@@ -437,6 +443,81 @@ async function deleteTrack(track) {
     flash(adminTracksMsg, "Cannot reach the server.", "error");
   }
 }
+
+// ---- Create account password (gate for the login page button) ----
+
+function renderGate(data) {
+  const set = !!(data && data.createAccountPasswordSet);
+  const source = data && data.source;
+  if (gateStatus) {
+    if (!set) {
+      gateStatus.textContent = "Status: off. The Create an account button says account creation is turned off.";
+    } else if (source === "env") {
+      gateStatus.textContent = "Status: on, set by the SIGNUP_PASSWORD server setting.";
+    } else {
+      gateStatus.textContent = "Status: on. The Create an account button asks for this password.";
+    }
+  }
+  if (gateRemoveBtn) gateRemoveBtn.hidden = source !== "admin";
+}
+
+async function loadGate() {
+  try {
+    const res = await fetch("/api/admin/settings");
+    if (!res.ok) return;
+    renderGate(await res.json());
+  } catch (err) {}
+}
+
+gateSaveBtn.addEventListener("click", async () => {
+  const value = gatePassword.value;
+  if (value.length < 6) {
+    flash(gateMsg, "The password needs at least 6 characters.", "error");
+    return;
+  }
+  gateSaveBtn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ createAccountPassword: value }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      flash(gateMsg, data.error || "Could not save the password.", "error");
+      return;
+    }
+    gatePassword.value = "";
+    renderGate(data);
+    flash(gateMsg, "Create-account password saved.", "success");
+  } catch (err) {
+    flash(gateMsg, "Cannot reach the server.", "error");
+  } finally {
+    gateSaveBtn.disabled = false;
+  }
+});
+
+gateRemoveBtn.addEventListener("click", async () => {
+  gateRemoveBtn.disabled = true;
+  try {
+    const res = await fetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ removeCreateAccountPassword: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      flash(gateMsg, data.error || "Could not turn it off.", "error");
+      return;
+    }
+    renderGate(data);
+    flash(gateMsg, "Create-account password turned off.", "success");
+  } catch (err) {
+    flash(gateMsg, "Cannot reach the server.", "error");
+  } finally {
+    gateRemoveBtn.disabled = false;
+  }
+});
 
 createForm.addEventListener("submit", async (e) => {
   e.preventDefault();
