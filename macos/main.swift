@@ -512,6 +512,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             }
         case "checkUpdate":
             checkUpdateFromPage()
+        case "getSavedLogin":
+            if let saved = loadSavedLogin() {
+                evaluateJS("window.__jcFillLogin && window.__jcFillLogin(" + jsString(saved.0) + "," + jsString(saved.1) + ")")
+            }
+        case "saveLogin":
+            if let u = body["username"] as? String, let p = body["password"] as? String, !u.isEmpty, !p.isEmpty {
+                saveSavedLogin(username: u, password: p)
+            }
         case "laterUpdate":
             break
         case "installUpdate":
@@ -519,6 +527,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         default:
             break
         }
+    }
+
+    // Saved login for the app: password in the Mac Keychain, username in app settings.
+    func saveSavedLogin(username: String, password: String) {
+        UserDefaults.standard.set(username, forKey: "savedLoginUsername")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        p.arguments = ["add-generic-password", "-U", "-s", "JCarlos", "-a", username, "-w", password]
+        p.standardOutput = Pipe()
+        p.standardError = Pipe()
+        do {
+            try p.run()
+            p.waitUntilExit()
+        } catch {}
+    }
+
+    func loadSavedLogin() -> (String, String)? {
+        guard let username = UserDefaults.standard.string(forKey: "savedLoginUsername"), !username.isEmpty else { return nil }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        p.arguments = ["find-generic-password", "-s", "JCarlos", "-a", username, "-w"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = Pipe()
+        do {
+            try p.run()
+            p.waitUntilExit()
+        } catch { return nil }
+        guard p.terminationStatus == 0 else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        guard var password = String(data: data, encoding: .utf8) else { return nil }
+        if password.hasSuffix("\n") { password.removeLast() }
+        if password.isEmpty { return nil }
+        return (username, password)
     }
 
     func checkUpdateFromPage() {

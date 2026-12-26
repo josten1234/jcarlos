@@ -17,6 +17,25 @@ const regBtn = document.getElementById("regBtn");
 const regError = document.getElementById("regError");
 const backLoginBtn = document.getElementById("backLoginBtn");
 
+// Desktop apps remember the login in the system's safe store (Windows protected storage, Mac Keychain).
+const jcInWinApp = !!(window.chrome && window.chrome.webview);
+const jcInMacApp = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.player);
+const jcInApp = jcInWinApp || jcInMacApp;
+function jcSendToApp(message) {
+  try {
+    if (jcInWinApp) window.chrome.webview.postMessage(message);
+    else if (jcInMacApp) window.webkit.messageHandlers.player.postMessage(message);
+  } catch (err) {}
+}
+window.__jcFillLogin = function (username, password) {
+  try {
+    if (username) usernameInput.value = username;
+    if (password) passwordInput.value = password;
+    if (usernameInput.value && passwordInput.value) loginBtn.focus();
+  } catch (err) {}
+};
+if (jcInApp) setTimeout(() => jcSendToApp({ action: "getSavedLogin" }), 200);
+
 // If already logged in, go straight to the music.
 fetch("/api/me")
   .then((res) => {
@@ -46,6 +65,7 @@ form.addEventListener("submit", async (e) => {
       errorEl.textContent = data.error || "Could not log in.";
       return;
     }
+    if (jcInApp) jcSendToApp({ action: "saveLogin", username, password });
     location.href = "/index.html";
   } catch (err) {
     errorEl.textContent = "Cannot reach the server.";
@@ -148,6 +168,7 @@ registerForm.addEventListener("submit", async (e) => {
       body: JSON.stringify({ username, password }),
     });
     if (login.ok) {
+      if (jcInApp) jcSendToApp({ action: "saveLogin", username, password });
       location.href = "/index.html";
       return;
     }

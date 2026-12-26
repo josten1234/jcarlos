@@ -16,6 +16,82 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace JCarlos
 {
+    // Saved login for the app: encrypted with Windows protected storage (DPAPI), per Windows user.
+    static class SavedLogin
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct DATA_BLOB { public int cbData; public IntPtr pbData; }
+
+        [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool CryptProtectData(ref DATA_BLOB pDataIn, string szDataDescr, IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DATA_BLOB pDataOut);
+        [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool CryptUnprotectData(ref DATA_BLOB pDataIn, IntPtr ppszDataDescr, IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DATA_BLOB pDataOut);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr hMem);
+
+        static string FilePath
+        {
+            get
+            {
+                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JCarlos");
+                Directory.CreateDirectory(dir);
+                return Path.Combine(dir, "saved-login.bin");
+            }
+        }
+
+        public static void Save(string username, string password)
+        {
+            try
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(username + "\n" + password);
+                var input = new DATA_BLOB { cbData = bytes.Length, pbData = Marshal.AllocHGlobal(bytes.Length) };
+                Marshal.Copy(bytes, 0, input.pbData, bytes.Length);
+                try
+                {
+                    if (!CryptProtectData(ref input, "JCarlos login", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output)) return;
+                    try
+                    {
+                        var enc = new byte[output.cbData];
+                        Marshal.Copy(output.pbData, enc, 0, output.cbData);
+                        File.WriteAllBytes(FilePath, enc);
+                    }
+                    finally { LocalFree(output.pbData); }
+                }
+                finally { Marshal.FreeHGlobal(input.pbData); }
+            }
+            catch { }
+        }
+
+        public static string[] Load()
+        {
+            try
+            {
+                var path = FilePath;
+                if (!File.Exists(path)) return null;
+                var enc = File.ReadAllBytes(path);
+                if (enc.Length == 0) return null;
+                var input = new DATA_BLOB { cbData = enc.Length, pbData = Marshal.AllocHGlobal(enc.Length) };
+                Marshal.Copy(enc, 0, input.pbData, enc.Length);
+                try
+                {
+                    if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out var output)) return null;
+                    try
+                    {
+                        var bytes = new byte[output.cbData];
+                        Marshal.Copy(output.pbData, bytes, 0, output.cbData);
+                        var text = System.Text.Encoding.UTF8.GetString(bytes);
+                        var idx = text.IndexOf('\n');
+                        if (idx <= 0) return null;
+                        return new[] { text.Substring(0, idx), text.Substring(idx + 1) };
+                    }
+                    finally { LocalFree(output.pbData); }
+                }
+                finally { Marshal.FreeHGlobal(input.pbData); }
+            }
+            catch { return null; }
+        }
+    }
+
     static class Program
     {
         public const string SiteUrl = "https://jcarlos-i1l3.onrender.com/";
@@ -583,6 +659,24 @@ namespace JCarlos
                     break;
                 case "checkUpdate":
                     _ = CheckUpdateFromPageAsync();
+                    break;
+                case "getSavedLogin":
+                    var saved = SavedLogin.Load();
+                    if (saved != null)
+                    {
+                        try
+                        {
+                            web.CoreWebView2.ExecuteScriptAsync(
+                                "window.__jcFillLogin && window.__jcFillLogin(" +
+                                JsonSerializer.Serialize(saved[0]) + "," + JsonSerializer.Serialize(saved[1]) + ")");
+                        }
+                        catch { }
+                    }
+                    break;
+                case "saveLogin":
+                    var lu = r.TryGetProperty("username", out var uv) && uv.ValueKind == JsonValueKind.String ? uv.GetString() : "";
+                    var lp = r.TryGetProperty("password", out var pwv) && pwv.ValueKind == JsonValueKind.String ? pwv.GetString() : "";
+                    if (!string.IsNullOrEmpty(lu) && !string.IsNullOrEmpty(lp)) SavedLogin.Save(lu, lp);
                     break;
                 case "laterUpdate":
                     break;
