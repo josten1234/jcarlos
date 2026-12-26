@@ -134,7 +134,7 @@ function buildRecent() {
     card.innerHTML = `
       <span class="recent-cover" style="${coverStyle(track)}"></span>
       <span class="recent-title">${escapeHtml(track.title)}</span>
-      <span class="recent-artist">${escapeHtml(artistNames(track))}</span>
+      <span class="recent-artist">${escapeHtml(artistNames(track))}${track.verified ? NW.verifiedBadgeHtml() : ""}</span>
     `;
     card.addEventListener("click", () => loadTrack(track.id));
     recentRow.appendChild(card);
@@ -170,7 +170,7 @@ function buildList() {
     const artistLinks = trackArtists(track)
       .map(
         (a) =>
-          `<a class="artist-link" href="/artist.html?name=${encodeURIComponent(a.username)}">${escapeHtml(a.name)}</a>`
+          `<a class="artist-link" href="/artist.html?name=${encodeURIComponent(a.username)}">${escapeHtml(a.name)}</a>${a.verified ? NW.verifiedBadgeHtml() : ""}`
       )
       .join(", ");
     li.innerHTML = `
@@ -278,7 +278,10 @@ function loadTrack(id, keepQueue) {
   try { localStorage.setItem("jcarlos_last_track", id); } catch (err) {}
   audio.src = "/media/" + id;
   playerTitle.textContent = track.title;
-  playerArtist.textContent = artistNames(track) + " · " + (track.genre || "Music");
+  playerArtist.innerHTML =
+    escapeHtml(artistNames(track)) +
+    (track.verified ? NW.verifiedBadgeHtml() : "") +
+    escapeHtml(" · " + (track.genre || "Music"));
   playerCover.style.cssText = coverStyle(track);
   playerCover.textContent = "";
   curTime.textContent = "0:00";

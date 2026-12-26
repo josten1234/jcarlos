@@ -28,6 +28,7 @@ function render(data) {
   const name = artist.display_name || artist.username || artistUsername;
   document.title = name + " — JCarlos";
   $("artistName").textContent = name;
+  if (artist.verified) $("artistName").insertAdjacentHTML("beforeend", NW.verifiedBadgeHtml());
   $("artistHandle").textContent = "@" + (artist.username || artistUsername);
   $("artistBio").textContent = artist.bio || "No bio yet.";
   const img = $("artistAvatar");

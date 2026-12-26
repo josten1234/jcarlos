@@ -23,7 +23,10 @@
         }
       }
     }
-    if (name) name.textContent = user.display_name || user.username;
+    if (name) {
+      name.textContent = user.display_name || user.username;
+      if (user.verified) name.insertAdjacentHTML("beforeend", verifiedBadgeHtml());
+    }
     if (studio) studio.hidden = !(user.role === "artist" || user.role === "admin");
     if (admin) admin.hidden = user.role !== "admin";
   }
@@ -156,6 +159,13 @@
     });
   }
 
+  const VERIFIED_SVG =
+    '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2l2.4 1.8 3 .1.9 2.9 2.4 1.8-1 2.8 1 2.8-2.4 1.8-.9 2.9-3 .1L12 22l-2.4-1.8-3-.1-.9-2.9L3.3 15.4l1-2.8-1-2.8 2.4-1.8.9-2.9 3-.1z"/><path fill="#fff" d="M10.6 15.4l-3-3 1.3-1.3 1.7 1.7 4.5-4.5 1.3 1.3z"/></svg>';
+
+  function verifiedBadgeHtml() {
+    return '<span class="verified-badge" title="Verified" aria-label="Verified">' + VERIFIED_SVG + "</span>";
+  }
+
   window.NW = {
     get user() {
       return state.user;
@@ -163,6 +173,7 @@
     refresh,
     dialog,
     confirmDialog,
+    verifiedBadgeHtml,
     ready: refresh().catch(() => null),
   };
 })();

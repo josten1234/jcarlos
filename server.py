@@ -243,6 +243,7 @@ def user_from_sb(u):
         "display_name": umeta.get("display_name") or username,
         "bio": umeta.get("bio") or "",
         "banned": bool(meta.get("banned")),
+        "verified": bool(meta.get("verified")),
         "avatar_url": f"/avatar/{u.get('id')}?v={avatar_updated}" if avatar_updated else None,
     }
 
@@ -436,13 +437,41 @@ def sync_artist_name(track, username, new_name):
     return changed
 
 
-def public_track(track, viewer, liked_ids=frozenset()):
-    artists = track_artists(track)
+_verified_cache = {"at": 0.0, "map": {}}
+
+
+def verified_usernames():
+    """Lower-case usernames of accounts with the verified mark. Cached for 30 seconds."""
+    now = time.time()
+    if now - _verified_cache["at"] < 30:
+        return _verified_cache["map"]
+    status, data = sb_request(
+        "GET", "/auth/v1/admin/users?per_page=1000", token=SB_SERVICE, apikey=SB_SERVICE
+    )
+    result = {}
+    if status == 200:
+        for u in data.get("users") or []:
+            info = user_from_sb(u)
+            if info.get("verified"):
+                result[info["username"].lower()] = True
+        _verified_cache["at"] = now
+        _verified_cache["map"] = result
+    return result
+
+
+def public_track(track, viewer, liked_ids=frozenset(), verified=None):
+    artists = []
+    for a in track_artists(track):
+        entry = dict(a)
+        entry["verified"] = bool(verified and verified.get(a["username"].lower()))
+        artists.append(entry)
+    primary = artists[0] if artists else None
     return {
         "id": track["id"],
         "title": track["title"],
-        "artist": track.get("artist") or (artists[0]["username"] if artists else ""),
-        "artistName": track.get("artistName") or (artists[0]["name"] if artists else ""),
+        "artist": track.get("artist") or (primary["username"] if primary else ""),
+        "artistName": track.get("artistName") or (primary["name"] if primary else ""),
+        "verified": bool(primary and primary["verified"]),
         "artists": artists,
         "genre": track.get("genre") or "",
         "cover": track.get("cover") or GRADIENTS[0],
@@ -573,10 +602,10 @@ def latest_app_assets():
     return found or _apps_cache["data"]
 
 
-def expand_playlist(p, tracks, viewer, liked_ids):
+def expand_playlist(p, tracks, viewer, liked_ids, verified=None):
     by_id = {t["id"]: t for t in tracks}
     items = [
-        public_track(by_id[tid], viewer, liked_ids)
+        public_track(by_id[tid], viewer, liked_ids, verified)
         for tid in (p.get("trackIds") or [])
         if tid in by_id
     ]
@@ -819,7 +848,8 @@ class Handler(BaseHTTPRequestHandler):
             if tracks is None:
                 return self.send_json(502, {"error": "Could not read tracks from Supabase Storage."})
             liked_ids = set(likes.get(user["id"]) or [])
-            return self.send_json(200, {"tracks": [public_track(t, user, liked_ids) for t in tracks]})
+            verified = verified_usernames()
+            return self.send_json(200, {"tracks": [public_track(t, user, liked_ids, verified) for t in tracks]})
 
         artist_match = re.fullmatch(r"/api/artists/([A-Za-z0-9_]{3,24})", path)
         if artist_match:
@@ -843,8 +873,11 @@ class Handler(BaseHTTPRequestHandler):
             if tracks is None:
                 return self.send_json(502, {"error": "Could not read tracks from Supabase Storage."})
             liked_ids = set(likes.get(user["id"]) or [])
+            verified = verified_usernames()
             mine = [p for p in playlists if p.get("ownerId") == user["id"]]
-            return self.send_json(200, {"playlists": [expand_playlist(p, tracks, user, liked_ids) for p in mine]})
+            return self.send_json(
+                200, {"playlists": [expand_playlist(p, tracks, user, liked_ids, verified) for p in mine]}
+            )
 
         if path == "/api/admin/users":
             admin = self.current_user()
@@ -1253,6 +1286,10 @@ class Handler(BaseHTTPRequestHandler):
             new_meta = dict(body.get("app_metadata") or target.get("app_metadata") or {})
             new_meta["banned"] = banned
             body["app_metadata"] = new_meta
+        if "verified" in data:
+            new_meta = dict(body.get("app_metadata") or target.get("app_metadata") or {})
+            new_meta["verified"] = bool(data.get("verified"))
+            body["app_metadata"] = new_meta
         if "display_name" in data or "bio" in data:
             display_name = str(data.get("display_name") or "").strip()
             bio = str(data.get("bio") or "").strip()
@@ -1272,6 +1309,7 @@ class Handler(BaseHTTPRequestHandler):
         if status != 200:
             return self.send_json(502, {"error": sb_message(result, "Could not update the account.")})
         updated = user_from_sb(result)
+        _verified_cache["at"] = 0.0
         if "display_name" in data or "bio" in data:
             with _tracks_lock:
                 tracks = read_tracks()
@@ -1601,7 +1639,7 @@ class Handler(BaseHTTPRequestHandler):
             tracks = read_tracks() or []
             likes = read_likes()
         liked_ids = set(likes.get(viewer["id"]) or [])
-        profile = {"username": username, "display_name": username, "bio": "", "avatar_url": None}
+        profile = {"username": username, "display_name": username, "bio": "", "avatar_url": None, "verified": False}
         status, data = sb_request(
             "GET", "/auth/v1/admin/users?per_page=1000", token=SB_SERVICE, apikey=SB_SERVICE
         )
@@ -1614,10 +1652,12 @@ class Handler(BaseHTTPRequestHandler):
                         "display_name": info["display_name"],
                         "bio": info["bio"],
                         "avatar_url": info["avatar_url"],
+                        "verified": info.get("verified", False),
                     }
                     break
+        verified = verified_usernames()
         artist_tracks = [
-            public_track(t, viewer, liked_ids)
+            public_track(t, viewer, liked_ids, verified)
             for t in tracks
             if is_track_artist(t, username)
         ]
@@ -1742,7 +1782,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "Could not save the playlist."})
             likes = read_likes()
         liked_ids = set(likes.get(user["id"]) or [])
-        return self.send_json(201, {"playlist": expand_playlist(playlist, tracks, user, liked_ids)})
+        return self.send_json(201, {"playlist": expand_playlist(playlist, tracks, user, liked_ids, verified_usernames())})
 
     def api_update_playlist(self, user, playlist_id):
         data = self.read_json()
@@ -1777,7 +1817,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"error": "Could not save the playlist."})
             likes = read_likes()
         liked_ids = set(likes.get(user["id"]) or [])
-        return self.send_json(200, {"playlist": expand_playlist(playlist, tracks, user, liked_ids)})
+        return self.send_json(200, {"playlist": expand_playlist(playlist, tracks, user, liked_ids, verified_usernames())})
 
     def api_delete_playlist(self, user, playlist_id):
         with _tracks_lock:

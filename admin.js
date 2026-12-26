@@ -75,6 +75,7 @@ function renderUsers(users) {
 
     const nameTd = document.createElement("td");
     nameTd.textContent = u.username;
+    if (u.verified) nameTd.insertAdjacentHTML("beforeend", NW.verifiedBadgeHtml());
 
     const roleTd = document.createElement("td");
     roleTd.className = "role-cell";
@@ -123,6 +124,15 @@ function renderUsers(users) {
     edit.textContent = "Edit profile";
     edit.addEventListener("click", () => editProfile(u));
     actions.appendChild(edit);
+
+    if (u.id !== me.id) {
+      const verify = document.createElement("button");
+      verify.type = "button";
+      verify.className = "btn-secondary";
+      verify.textContent = u.verified ? "Remove verified" : "Give verified";
+      verify.addEventListener("click", () => setVerified(u, !u.verified));
+      actions.appendChild(verify);
+    }
 
     const reset = document.createElement("button");
     reset.type = "button";
@@ -181,6 +191,14 @@ async function changeRole(u, select) {
   const role = select.value;
   const ok = await patchUser(u, { role }, `Role for "${u.username}" is now ${ROLE_LABELS[role]}.`);
   if (!ok) await loadUsers();
+}
+
+async function setVerified(u, verified) {
+  await patchUser(
+    u,
+    { verified },
+    verified ? `"${u.username}" now has the verified mark.` : `Removed the verified mark from "${u.username}".`
+  );
 }
 
 async function setPaused(u, paused) {
