@@ -3,6 +3,7 @@ data/
 __pycache__/
 macos/build/
 windows/publish/
+windows/installer/
 windows/JCarlos/bin/
 windows/JCarlos/obj/
 .freebuff/

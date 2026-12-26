@@ -468,7 +468,14 @@ def latest_app_assets():
         version = tag[1:] if tag.startswith("v") else tag
         for asset in rel.get("assets") or []:
             name = asset.get("name") or ""
-            key = "mac" if name == "JCarlos-mac.zip" else "win" if name == "JCarlos-win.zip" else ""
+            if name == "JCarlos-mac.zip":
+                key = "mac"
+            elif name == "JCarlos-win-setup.exe":
+                key = "win"
+            elif name == "JCarlos-win.zip":
+                key = "winzip"
+            else:
+                key = ""
             if key and key not in found:
                 found[key] = {
                     "version": version,
@@ -477,6 +484,10 @@ def latest_app_assets():
                 }
         if "mac" in found and "win" in found:
             break
+    # Prefer the installer for Windows; fall back to the plain exe zip.
+    if "win" not in found and "winzip" in found:
+        found["win"] = found["winzip"]
+    found.pop("winzip", None)
     if found:
         _apps_cache["time"] = now
         _apps_cache["data"] = found

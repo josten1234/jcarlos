@@ -31,11 +31,25 @@ jobs:
             -p:Version=$v -p:InformationalVersion=$v -o windows/publish
           Compress-Archive -Path windows/publish/JCarlos.exe -DestinationPath JCarlos-win.zip -Force
 
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $env:APP_VERSION = "1.0." + (git rev-list --count HEAD)
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc windows\installer.iss
+          Copy-Item windows\installer\JCarlos-Setup.exe JCarlos-win-setup.exe
+
       - name: Upload the app
         uses: actions/upload-artifact@v4
         with:
           name: JCarlos-win
-          path: JCarlos-win.zip
+          path: |
+            JCarlos-win.zip
+            JCarlos-win-setup.exe
 
       - name: Publish release (used by the in-app updater)
         shell: pwsh
@@ -44,4 +58,4 @@ jobs:
         run: |
           $tag = "v1.0." + (git rev-list --count HEAD)
           gh release create $tag --repo "${{ github.repository }}" --title "JCarlos $tag" --notes "JCarlos $tag" --latest *> $null
-          gh release upload $tag "JCarlos-win.zip#JCarlos-win.zip" --repo "${{ github.repository }}" --clobber
+          gh release upload $tag "JCarlos-win.zip#JCarlos-win.zip" "JCarlos-win-setup.exe#JCarlos-win-setup.exe" --repo "${{ github.repository }}" --clobber

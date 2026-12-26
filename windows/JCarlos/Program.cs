@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -31,7 +32,24 @@ namespace JCarlos
             Application.SetCompatibleTextRenderingDefault(false);
             var info = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
             CurrentVersion = info.Split('+')[0].Trim();
-            Application.Run(new MainForm());
+
+            // Only one copy of the app runs. Starting it again shows the open window.
+            bool createdNew;
+            using (var mutex = new Mutex(true, "JCarlosAppMutex", out createdNew))
+            {
+                if (!createdNew)
+                {
+                    try
+                    {
+                        using (var ev = EventWaitHandle.OpenExisting("JCarlosShowEvent"))
+                            ev.Set();
+                    }
+                    catch { }
+                    return;
+                }
+                var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "JCarlosShowEvent");
+                Application.Run(new MainForm(showEvent));
+            }
         }
 
         public static bool IsNewer(string a, string b)
@@ -161,7 +179,7 @@ namespace JCarlos
         public string LatestVersion;
         public string LatestDownloadUrl;
 
-        public MainForm()
+        public MainForm(EventWaitHandle showEvent)
         {
             Text = "JCarlos";
             Width = 1220;
@@ -177,6 +195,22 @@ namespace JCarlos
             SetupTray();
             Shown += async (s, e) => await InitAsync();
             FormClosing += OnFormClosing;
+
+            // Another launch of JCarlos asks this window to come to the front.
+            var waiter = new System.Threading.Thread(() =>
+            {
+                while (true)
+                {
+                    try
+                    {
+                        if (!showEvent.WaitOne()) break;
+                        if (!IsDisposed) BeginInvoke(new Action(ShowApp));
+                    }
+                    catch { break; }
+                }
+            });
+            waiter.IsBackground = true;
+            waiter.Start();
         }
 
         void SetupTray()
