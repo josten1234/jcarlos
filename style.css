@@ -1620,3 +1620,125 @@ select:focus,
 }
 .account-menu a:not(.account-menu-gear):hover,
 .account-menu button:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* ============ Apple theme: glass and bubbly finish ============ */
+:root[data-theme="apple"] body {
+  background:
+    radial-gradient(700px 420px at 88% -6%, rgba(250, 45, 72, 0.18), transparent 62%),
+    radial-gradient(620px 420px at 4% 104%, rgba(122, 92, 255, 0.16), transparent 62%),
+    radial-gradient(520px 340px at 46% 42%, rgba(90, 200, 255, 0.07), transparent 65%),
+    #1c1c1e;
+  background-attachment: fixed;
+}
+/* Frosted sidebar and top bar */
+:root[data-theme="apple"] .site-header {
+  background: linear-gradient(180deg, rgba(54, 54, 60, 0.72), rgba(28, 28, 30, 0.72));
+  backdrop-filter: saturate(180%) blur(26px);
+  -webkit-backdrop-filter: saturate(180%) blur(26px);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05), 8px 0 30px rgba(0, 0, 0, 0.25);
+}
+:root[data-theme="apple"] .player {
+  background: linear-gradient(180deg, rgba(56, 56, 62, 0.7), rgba(28, 28, 30, 0.78));
+  backdrop-filter: saturate(180%) blur(26px);
+  -webkit-backdrop-filter: saturate(180%) blur(26px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+/* Bubbly active pill in the sidebar */
+:root[data-theme="apple"] .nav a { border-radius: 999px; transition: background 0.15s ease, transform 0.15s ease; }
+:root[data-theme="apple"] .nav a:hover { transform: translateX(2px); }
+:root[data-theme="apple"] .nav a[aria-current="page"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.1));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 5px 16px rgba(0, 0, 0, 0.3);
+}
+/* Glossy banner with floating light bubbles */
+:root[data-theme="apple"] .hero {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(420px 230px at 88% 8%, rgba(250, 45, 72, 0.3), transparent 65%),
+    radial-gradient(380px 250px at 10% 98%, rgba(122, 92, 255, 0.24), transparent 65%),
+    linear-gradient(135deg, rgba(88, 88, 96, 0.72), rgba(34, 34, 38, 0.84));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -24px 46px rgba(0, 0, 0, 0.2), 0 24px 55px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+:root[data-theme="apple"] .hero::before,
+:root[data-theme="apple"] .hero::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+:root[data-theme="apple"] .hero::before {
+  width: 230px;
+  height: 230px;
+  right: -50px;
+  top: -80px;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.05) 55%, transparent 72%);
+}
+:root[data-theme="apple"] .hero::after {
+  width: 150px;
+  height: 150px;
+  left: 42%;
+  bottom: -80px;
+  background: radial-gradient(circle at 35% 28%, rgba(255, 107, 129, 0.32), rgba(255, 107, 129, 0.04) 60%, transparent 75%);
+}
+:root[data-theme="apple"] .hero > * { position: relative; z-index: 1; }
+/* Glass cards, panels and popup */
+:root[data-theme="apple"] .track,
+:root[data-theme="apple"] .recent-card,
+:root[data-theme="apple"] .admin-panel,
+:root[data-theme="apple"] .auth-card,
+:root[data-theme="apple"] .studio-item,
+:root[data-theme="apple"] .album-card,
+:root[data-theme="apple"] .modal,
+:root[data-theme="apple"] .account-menu {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 12px 30px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+}
+:root[data-theme="apple"] .track { border-radius: 18px; }
+:root[data-theme="apple"] .account-menu { border-radius: 18px; background: linear-gradient(165deg, rgba(64, 64, 70, 0.86), rgba(30, 30, 33, 0.9)); }
+/* Bubble profile row and avatar */
+:root[data-theme="apple"] .account-profile {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 5px 14px rgba(0, 0, 0, 0.24);
+}
+:root[data-theme="apple"] .account-menu-avatar {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+/* Glossy pills and buttons */
+:root[data-theme="apple"] .btn-primary {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: linear-gradient(180deg, #ff5b70, #fa2d48 58%, #e01f3a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -4px 9px rgba(0, 0, 0, 0.2), 0 10px 24px rgba(250, 45, 72, 0.4);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+:root[data-theme="apple"] .btn-primary:hover { background: linear-gradient(180deg, #ff6a7d, #ff3a55 58%, #e62640); transform: translateY(-1px); filter: none; }
+:root[data-theme="apple"] .btn-primary:active { transform: translateY(1px) scale(0.98); }
+:root[data-theme="apple"] .btn-secondary,
+:root[data-theme="apple"] .chip-btn,
+:root[data-theme="apple"] .search-input,
+:root[data-theme="apple"] .sort-select {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 5px 14px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+:root[data-theme="apple"] .btn-secondary:hover,
+:root[data-theme="apple"] .chip-btn:hover { transform: translateY(-1px); }
+:root[data-theme="apple"] .track-play {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 5px 14px rgba(0, 0, 0, 0.28);
+  border-radius: 50%;
+}
