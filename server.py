@@ -644,7 +644,30 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def handle_one_request(self):
+        self._body_done = False
+        super().handle_one_request()
+
     # ---------- helpers ----------
+
+    def drain_body(self):
+        """Read any request body that was not read, so keep-alive stays in sync."""
+        if getattr(self, "_body_done", False):
+            return
+        self._body_done = True
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        remaining = length
+        while remaining > 0:
+            try:
+                chunk = self.rfile.read(min(remaining, 65536))
+            except Exception:
+                break
+            if not chunk:
+                break
+            remaining -= len(chunk)
 
     def remember_cookies(self, cookies):
         self._cookies.extend(cookies)
@@ -665,6 +688,9 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] if self.client_address else "unknown"
 
     def send_bytes(self, code, body, ctype="text/plain; charset=utf-8", headers=None):
+        # Always consume an unread request body first. If we reply without it,
+        # the next request on this connection is parsed from the leftover bytes.
+        self.drain_body()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -691,6 +717,7 @@ class Handler(BaseHTTPRequestHandler):
             length = 0
         if length <= 0 or length > limit:
             return {}
+        self._body_done = True
         try:
             data = json.loads(self.rfile.read(length).decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
