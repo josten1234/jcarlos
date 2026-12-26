@@ -63,6 +63,40 @@
     }
   }
 
+  // ---- Themes ----
+  const THEME_KEY = "jcarlos_theme";
+  const THEMES = ["night", "ocean", "rose", "forest"];
+  const grid = document.getElementById("themeGrid");
+
+  function applyTheme(t) {
+    if (THEMES.indexOf(t) === -1) t = "night";
+    if (t === "night") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    if (!grid) return;
+    grid.querySelectorAll(".theme-option").forEach((b) => {
+      const on = b.dataset.themeValue === t;
+      b.classList.toggle("selected", on);
+      b.setAttribute("aria-checked", String(on));
+    });
+  }
+
+  let savedTheme = "night";
+  try {
+    savedTheme = localStorage.getItem(THEME_KEY) || "night";
+  } catch (err) {}
+  applyTheme(savedTheme);
+  if (grid) {
+    grid.addEventListener("click", (e) => {
+      const btn = e.target.closest(".theme-option");
+      if (!btn) return;
+      const t = btn.dataset.themeValue;
+      try {
+        localStorage.setItem(THEME_KEY, t);
+      } catch (err) {}
+      applyTheme(t);
+    });
+  }
+
   const prefs = loadPrefs();
   remember.checked = prefs.rememberTrack;
   autoplay.checked = prefs.autoplayNext;

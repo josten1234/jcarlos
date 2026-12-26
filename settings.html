@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="JCarlos" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <script>try{var t=localStorage.getItem("jcarlos_theme");if(t&&t!=="night")document.documentElement.dataset.theme=t;}catch(e){}</script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="admin-page">
@@ -43,6 +44,22 @@
     <section class="admin-panel">
       <h1>Settings</h1>
       <p class="panel-text">Player options for this browser on this device.</p>
+      <h2>Appearance</h2>
+      <p class="panel-text">Choose a theme for JCarlos. It stays on this device.</p>
+      <div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="Theme">
+        <button class="theme-option" type="button" role="radio" aria-checked="true" data-theme-value="night">
+          <span class="theme-swatch swatch-night" aria-hidden="true"></span><span>Night</span>
+        </button>
+        <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-value="ocean">
+          <span class="theme-swatch swatch-ocean" aria-hidden="true"></span><span>Ocean</span>
+        </button>
+        <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-value="rose">
+          <span class="theme-swatch swatch-rose" aria-hidden="true"></span><span>Rose</span>
+        </button>
+        <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-value="forest">
+          <span class="theme-swatch swatch-forest" aria-hidden="true"></span><span>Forest</span>
+        </button>
+      </div>
       <label class="check-row">
         <input type="checkbox" id="rememberTrack" checked />
         <span>Remember the last played track</span>
