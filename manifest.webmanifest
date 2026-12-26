@@ -1,6 +1,7 @@
 {
   "name": "JCarlos",
   "short_name": "JCarlos",
+  "id": "/",
   "description": "Music for the quiet hours.",
   "start_url": "/index.html",
   "scope": "/",

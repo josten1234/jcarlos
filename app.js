@@ -282,6 +282,7 @@ function loadTrack(id, keepQueue) {
     escapeHtml(artistNames(track)) +
     (track.verified ? NW.verifiedBadgeHtml() : "") +
     escapeHtml(" · " + (track.genre || "Music"));
+  updateMediaSession(track);
   playerCover.style.cssText = coverStyle(track);
   playerCover.textContent = "";
   curTime.textContent = "0:00";
@@ -318,7 +319,60 @@ function syncState() {
   const playing = !audio.paused;
   playBtn.classList.toggle("playing", playing);
   playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+    } catch (err) {}
+  }
   updateRowStates();
+}
+
+// ---- Lock screen and Control Center controls (iPhone, Android, Mac) ----
+
+if ("mediaSession" in navigator) {
+  const ms = navigator.mediaSession;
+  const handlers = {
+    play: () => audio.play().catch(() => {}),
+    pause: () => audio.pause(),
+    previoustrack: () => step(-1),
+    nexttrack: () => step(1),
+    seekto: (d) => {
+      if (d && typeof d.seekTime === "number" && isFinite(d.seekTime)) audio.currentTime = d.seekTime;
+    },
+  };
+  Object.keys(handlers).forEach((key) => {
+    try {
+      ms.setActionHandler(key, handlers[key]);
+    } catch (err) {}
+  });
+}
+
+function updateMediaSession(track) {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    const artwork = track.coverUrl
+      ? [{ src: track.coverUrl, sizes: "512x512" }]
+      : [{ src: "/icon-512.png", sizes: "512x512" }];
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: artistNames(track),
+      album: "JCarlos",
+      artwork: artwork,
+    });
+  } catch (err) {}
+}
+
+function updateMediaPosition() {
+  if (!("mediaSession" in navigator)) return;
+  if (!navigator.mediaSession.setPositionState) return;
+  if (!audio.duration || !isFinite(audio.duration)) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: audio.duration,
+      playbackRate: audio.playbackRate || 1,
+      position: Math.min(audio.currentTime, audio.duration),
+    });
+  } catch (err) {}
 }
 
 audio.addEventListener("play", syncState);
@@ -335,6 +389,7 @@ audio.addEventListener("timeupdate", () => {
   if (seeking) return;
   curTime.textContent = fmt(audio.currentTime);
   if (audio.duration) progress.value = (audio.currentTime / audio.duration) * 100;
+  updateMediaPosition();
 });
 
 progress.addEventListener("input", () => {
