@@ -830,7 +830,8 @@ namespace JCarlos
                 ZipFile.ExtractToDirectory(zipPath, extract);
                 var newExe = Path.Combine(extract, "JCarlos.exe");
                 if (!File.Exists(newExe)) return "The update file is not valid. Try again later.";
-                var targetExe = Process.GetCurrentProcess().MainModule.FileName;
+                var targetExe = Environment.ProcessPath;
+                if (string.IsNullOrEmpty(targetExe)) targetExe = Process.GetCurrentProcess().MainModule.FileName;
                 var targetDir = Path.GetDirectoryName(targetExe);
                 try
                 {
@@ -843,11 +844,19 @@ namespace JCarlos
                     return "The update could not be installed. Move JCarlos.exe to a folder you can write to (for example Documents\\JCarlos) and try again.";
                 }
                 var script = Path.Combine(dir, "update.cmd");
+                // Wait for the old app to close, retrying the copy until the file is not locked.
                 var scriptText =
                     "@echo off\r\n" +
-                    "ping -n 3 127.0.0.1 >nul\r\n" +
-                    "copy /y \"" + newExe + "\" \"" + targetExe + "\" >nul 2>&1\r\n" +
-                    "start \"\" \"" + targetExe + "\"\r\n";
+                    "setlocal\r\n" +
+                    "set \"NEW=" + newExe + "\"\r\n" +
+                    "set \"TARGET=" + targetExe + "\"\r\n" +
+                    "for /L %%i in (1,1,60) do (\r\n" +
+                    "  copy /y \"%NEW%\" \"%TARGET%\" >nul 2>&1\r\n" +
+                    "  if not errorlevel 1 goto started\r\n" +
+                    "  ping -n 2 127.0.0.1 >nul\r\n" +
+                    ")\r\n" +
+                    ":started\r\n" +
+                    "start \"\" \"%TARGET%\"\r\n";
                 File.WriteAllText(script, scriptText);
                 Process.Start(new ProcessStartInfo("cmd.exe", "/c \"\"" + script + "\"\"")
                 {
