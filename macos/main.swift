@@ -1,7 +1,7 @@
 import Cocoa
 import WebKit
 
-let appURL = URL(string: "https://jcarlos.onrender.com/")!
+let appURL = URL(string: "https://jcarlos-i1l3.onrender.com/")!
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     var window: NSWindow!
