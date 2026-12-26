@@ -276,7 +276,7 @@ function renderTracks(tracks) {
       const sub = document.createElement("p");
       sub.className = "studio-sub";
       sub.textContent =
-        (track.artistName || track.artist) +
+        artistText(track) +
         " · " + (track.genre || "Music") +
         " · " + (track.plays || 0) + (track.plays === 1 ? " play" : " plays") +
         " · " + (track.completes || 0) + " finished";
@@ -289,49 +289,132 @@ function renderTracks(tracks) {
 
       const actions = document.createElement("div");
       actions.className = "row-actions track-actions";
-      const select = document.createElement("select");
-      select.className = "role-select";
-      select.setAttribute("aria-label", "Artist for " + track.title);
-      const current = track.artist || "";
-      const options = allUsers.filter((u) => u.role === "artist" || u.role === "admin");
-      if (current && !options.some((u) => u.username === current)) {
-        options.unshift({ username: current, display_name: track.artistName || current });
-      }
-      options.forEach((u) => {
-        const opt = document.createElement("option");
-        opt.value = u.username;
-        opt.textContent =
-          u.display_name && u.display_name !== u.username
-            ? u.display_name + " (@" + u.username + ")"
-            : u.username;
-        if (u.username === current) opt.selected = true;
-        select.appendChild(opt);
-      });
-      select.addEventListener("change", () => assignArtist(track, select));
-      actions.append(select, del);
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "btn-secondary";
+      pick.textContent = "Artists…";
+      pick.setAttribute("aria-label", "Choose artists for " + track.title);
+      pick.addEventListener("click", () => assignArtists(track));
+      actions.append(pick, del);
       li.append(cover, meta, actions);
       adminTracks.appendChild(li);
     });
 }
 
-async function assignArtist(track, select) {
-  const username = select.value;
+function artistText(track) {
+  if (track.artists && track.artists.length) return track.artists.map((a) => a.name).join(", ");
+  return track.artistName || track.artist || "";
+}
+
+function trackArtistUsernames(track) {
+  if (track.artists && track.artists.length) return track.artists.map((a) => a.username);
+  return track.artist ? [track.artist] : [];
+}
+
+function pickArtists(track) {
+  return new Promise((resolve) => {
+    const current = trackArtistUsernames(track);
+    const accounts = allUsers.filter((u) => u.role === "artist" || u.role === "admin");
+    current.forEach((name) => {
+      if (!accounts.some((u) => u.username === name)) {
+        const known = (track.artists || []).find((a) => a.username === name);
+        accounts.push({ username: name, display_name: (known && known.name) || name });
+      }
+    });
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop";
+    const modal = document.createElement("div");
+    modal.className = "modal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    const title = document.createElement("h3");
+    title.textContent = "Artists for " + track.title;
+    const text = document.createElement("p");
+    text.className = "modal-text";
+    text.textContent = "Tick every artist who should be credited on this track.";
+    const list = document.createElement("div");
+    list.className = "artist-pick-list";
+    const boxes = [];
+    accounts.forEach((u) => {
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = u.username;
+      box.checked = current.includes(u.username);
+      const span = document.createElement("span");
+      span.textContent =
+        u.display_name && u.display_name !== u.username
+          ? u.display_name + " (@" + u.username + ")"
+          : u.username;
+      label.append(box, span);
+      list.appendChild(label);
+      boxes.push(box);
+    });
+    const error = document.createElement("p");
+    error.className = "form-msg error";
+    const actions = document.createElement("div");
+    actions.className = "modal-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "btn-secondary";
+    cancel.textContent = "Cancel";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "btn-primary";
+    save.textContent = "Save";
+    actions.append(cancel, save);
+    modal.append(title, text, list, error, actions);
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+    (boxes.find((b) => b.checked) || boxes[0] || save).focus();
+
+    function close(result) {
+      document.removeEventListener("keydown", onKey);
+      backdrop.remove();
+      resolve(result);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") close(null);
+    }
+    document.addEventListener("keydown", onKey);
+    cancel.addEventListener("click", () => close(null));
+    backdrop.addEventListener("mousedown", (e) => {
+      if (e.target === backdrop) close(null);
+    });
+    save.addEventListener("click", () => {
+      const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+      if (chosen.length === 0) {
+        error.textContent = "Choose at least one artist.";
+        return;
+      }
+      close(chosen);
+    });
+  });
+}
+
+async function assignArtists(track) {
+  const chosen = await pickArtists(track);
+  if (!chosen) return;
   flash(adminTracksMsg, "", "");
   try {
     const res = await fetch("/api/tracks/" + track.id, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ artist: username }),
+      body: JSON.stringify({ artists: chosen }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      flash(adminTracksMsg, data.error || "Could not assign the artist.", "error");
+      flash(adminTracksMsg, data.error || "Could not save the artists.", "error");
       await loadTracks();
       return;
     }
-    const name = (data.track && data.track.artistName) || username;
+    const names =
+      data.track && data.track.artists
+        ? data.track.artists.map((a) => a.name).join(", ")
+        : chosen.join(", ");
     await loadTracks();
-    flash(adminTracksMsg, `"${track.title}" is now by ${name}.`, "success");
+    flash(adminTracksMsg, `"${track.title}" is now by ${names}.`, "success");
   } catch (err) {
     flash(adminTracksMsg, "Cannot reach the server.", "error");
     await loadTracks();
@@ -339,7 +422,7 @@ async function assignArtist(track, select) {
 }
 
 async function deleteTrack(track) {
-  if (!confirm(`Delete "${track.title}" by ${track.artistName || track.artist}? It is removed for everyone.`)) return;
+  if (!confirm(`Delete "${track.title}" by ${artistText(track)}? It is removed for everyone.`)) return;
   flash(adminTracksMsg, "", "");
   try {
     const res = await fetch("/api/tracks/" + track.id, { method: "DELETE" });

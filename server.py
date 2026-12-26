@@ -359,12 +359,48 @@ def read_playlists():
     return data if isinstance(data, list) else []
 
 
+def track_artists(track):
+    """All credited artists on a track as [{"username", "name"}]. Old tracks have only artist/artistName."""
+    raw = track.get("artists")
+    out = []
+    if isinstance(raw, list):
+        for a in raw:
+            if isinstance(a, dict) and a.get("username"):
+                out.append({"username": a["username"], "name": a.get("name") or a["username"]})
+    if not out and track.get("artist"):
+        out.append({"username": track["artist"], "name": track.get("artistName") or track["artist"]})
+    return out
+
+
+def is_track_artist(track, username):
+    if not username:
+        return False
+    return any(a["username"].lower() == username.lower() for a in track_artists(track))
+
+
+def sync_artist_name(track, username, new_name):
+    """Keep the artist name on a track in sync with the account display name. Returns True if changed."""
+    changed = False
+    raw = track.get("artists")
+    if isinstance(raw, list) and raw:
+        for a in raw:
+            if isinstance(a, dict) and a.get("username") == username and a.get("name") != new_name:
+                a["name"] = new_name
+                changed = True
+    if track.get("artist") == username and track.get("artistName") != new_name:
+        track["artistName"] = new_name
+        changed = True
+    return changed
+
+
 def public_track(track, viewer, liked_ids=frozenset()):
+    artists = track_artists(track)
     return {
         "id": track["id"],
         "title": track["title"],
-        "artist": track.get("artist") or "",
-        "artistName": track.get("artistName") or track.get("artist") or "",
+        "artist": track.get("artist") or (artists[0]["username"] if artists else ""),
+        "artistName": track.get("artistName") or (artists[0]["name"] if artists else ""),
+        "artists": artists,
         "genre": track.get("genre") or "",
         "cover": track.get("cover") or GRADIENTS[0],
         "coverUrl": f"/cover/{track['id']}" if track.get("coverPath") else None,
@@ -373,7 +409,7 @@ def public_track(track, viewer, liked_ids=frozenset()):
         "plays": int(track.get("plays") or 0),
         "completes": int(track.get("completes") or 0),
         "liked": track["id"] in liked_ids,
-        "mine": bool(viewer and track.get("artist") == viewer["username"]),
+        "mine": bool(viewer and is_track_artist(track, viewer["username"])),
     }
 
 
@@ -1086,7 +1122,18 @@ class Handler(BaseHTTPRequestHandler):
         )
         if status != 200:
             return self.send_json(502, {"error": sb_message(result, "Could not update the account.")})
-        return self.send_json(200, {"user": user_from_sb(result)})
+        updated = user_from_sb(result)
+        if "display_name" in data or "bio" in data:
+            with _tracks_lock:
+                tracks = read_tracks()
+                if tracks is not None:
+                    changed = False
+                    for t in tracks:
+                        if sync_artist_name(t, updated["username"], updated["display_name"]):
+                            changed = True
+                    if changed:
+                        write_tracks(tracks)
+        return self.send_json(200, {"user": updated})
 
     # ---------- API: profile ----------
 
@@ -1139,8 +1186,7 @@ class Handler(BaseHTTPRequestHandler):
             if tracks is not None:
                 changed = False
                 for t in tracks:
-                    if t.get("artist") == user["username"] and t.get("artistName") != updated["display_name"]:
-                        t["artistName"] = updated["display_name"]
+                    if sync_artist_name(t, user["username"], updated["display_name"]):
                         changed = True
                 if changed:
                     write_tracks(tracks)
@@ -1200,8 +1246,15 @@ class Handler(BaseHTTPRequestHandler):
             if tracks is not None:
                 changed = False
                 for t in tracks:
+                    t_changed = False
                     if t.get("artist") == old_username:
                         t["artist"] = new_username
+                        t_changed = True
+                    for a in t.get("artists") or []:
+                        if isinstance(a, dict) and a.get("username") == old_username:
+                            a["username"] = new_username
+                            t_changed = True
+                    if t_changed:
                         changed = True
                 if changed:
                     write_tracks(tracks)
@@ -1297,6 +1350,7 @@ class Handler(BaseHTTPRequestHandler):
                 "title": title,
                 "artist": user["username"],
                 "artistName": user.get("display_name") or user["username"],
+                "artists": [{"username": user["username"], "name": user.get("display_name") or user["username"]}],
                 "genre": genre,
                 "cover": GRADIENTS[secrets.randbelow(len(GRADIENTS))],
                 "coverPath": cover_path,
@@ -1321,7 +1375,7 @@ class Handler(BaseHTTPRequestHandler):
             track = next((t for t in tracks if t["id"] == track_id), None)
             if not track:
                 return self.send_json(404, {"error": "Track not found."})
-            if track.get("artist") != user["username"] and user["role"] != "admin":
+            if not is_track_artist(track, user["username"]) and user["role"] != "admin":
                 return self.send_json(403, {"error": "You can only delete your own tracks."})
             tracks = [t for t in tracks if t["id"] != track_id]
             if not write_tracks(tracks):
@@ -1416,7 +1470,7 @@ class Handler(BaseHTTPRequestHandler):
         artist_tracks = [
             public_track(t, viewer, liked_ids)
             for t in tracks
-            if (t.get("artist") or "").lower() == username.lower()
+            if is_track_artist(t, username)
         ]
         return self.send_json(200, {"artist": profile, "tracks": artist_tracks})
 
@@ -1443,30 +1497,46 @@ class Handler(BaseHTTPRequestHandler):
             track = next((t for t in tracks if t["id"] == track_id), None)
             if not track:
                 return self.send_json(404, {"error": "Track not found."})
-            if track.get("artist") != user["username"] and user["role"] != "admin":
+            if not is_track_artist(track, user["username"]) and user["role"] != "admin":
                 return self.send_json(403, {"error": "You can only edit your own tracks."})
-            if "artist" in data and user["role"] == "admin":
-                # Admins can assign a track to another artist or admin account.
-                target_username = str(data.get("artist") or "").strip()
-                if not target_username:
-                    return self.send_json(400, {"error": "Choose an artist."})
+            if ("artists" in data or "artist" in data) and user["role"] == "admin":
+                # Admins can assign a track to one or more artist or admin accounts.
+                if "artists" in data:
+                    raw_list = data.get("artists")
+                    if not isinstance(raw_list, list):
+                        return self.send_json(400, {"error": "Artists must be a list of usernames."})
+                    wanted = []
+                    for name in raw_list:
+                        name = str(name or "").strip()
+                        if name and name.lower() not in [w.lower() for w in wanted]:
+                            wanted.append(name)
+                else:
+                    single = str(data.get("artist") or "").strip()
+                    wanted = [single] if single else []
+                if not wanted:
+                    return self.send_json(400, {"error": "Choose at least one artist."})
+                if len(wanted) > 10:
+                    return self.send_json(400, {"error": "A track can have up to 10 artists."})
                 status, listing = sb_request(
                     "GET", "/auth/v1/admin/users?per_page=1000", token=SB_SERVICE, apikey=SB_SERVICE
                 )
                 if status != 200:
                     return self.send_json(502, {"error": sb_message(listing, "Could not load the accounts.")})
-                target = None
+                accounts = {}
                 for u in listing.get("users") or []:
                     info = user_from_sb(u)
-                    if info["username"].lower() == target_username.lower():
-                        target = info
-                        break
-                if not target:
-                    return self.send_json(404, {"error": "Artist account not found."})
-                if target["role"] not in ("artist", "admin"):
-                    return self.send_json(400, {"error": "A track can only belong to an artist or admin account."})
-                track["artist"] = target["username"]
-                track["artistName"] = target["display_name"] or target["username"]
+                    accounts[info["username"].lower()] = info
+                resolved = []
+                for name in wanted:
+                    info = accounts.get(name.lower())
+                    if not info:
+                        return self.send_json(404, {"error": "Artist account not found: " + name})
+                    if info["role"] not in ("artist", "admin"):
+                        return self.send_json(400, {"error": info["username"] + " is not an artist or admin account."})
+                    resolved.append({"username": info["username"], "name": info["display_name"] or info["username"]})
+                track["artists"] = resolved
+                track["artist"] = resolved[0]["username"]
+                track["artistName"] = resolved[0]["name"]
             if "title" in data:
                 title = str(data.get("title") or "").strip()
                 if not title:

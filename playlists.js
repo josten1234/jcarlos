@@ -1,4 +1,9 @@
 const $ = (id) => document.getElementById(id);
+
+function artistText(track) {
+  if (track.artists && track.artists.length) return track.artists.map((a) => a.name).join(", ");
+  return track.artistName || track.artist || "";
+}
 const createForm = $("createForm");
 const newName = $("newName");
 const createBtn = $("createBtn");
@@ -109,7 +114,7 @@ function render() {
       t.textContent = track.title;
       const s = document.createElement("p");
       s.className = "studio-sub";
-      s.textContent = (track.artistName || track.artist) + " · " + (track.genre || "Music");
+      s.textContent = artistText(track) + " · " + (track.genre || "Music");
       meta.append(t, s);
       const remove = document.createElement("button");
       remove.type = "button";
@@ -138,7 +143,7 @@ function render() {
       options.forEach((t) => {
         const opt = document.createElement("option");
         opt.value = t.id;
-        opt.textContent = t.title + " — " + (t.artistName || t.artist);
+        opt.textContent = t.title + " — " + artistText(t);
         select.appendChild(opt);
       });
     }

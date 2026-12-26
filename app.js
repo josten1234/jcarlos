@@ -75,7 +75,11 @@ function visibleTracks() {
   const q = searchInput.value.trim().toLowerCase();
   if (q) {
     list = list.filter((t) =>
-      [t.title, t.artistName, t.artist, t.genre].join(" ").toLowerCase().includes(q)
+      [t.title, t.artistName, t.artist, t.genre]
+        .concat((t.artists || []).map((a) => a.name))
+        .join(" ")
+        .toLowerCase()
+        .includes(q)
     );
   }
   const sort = sortSelect.value;
@@ -130,7 +134,7 @@ function buildRecent() {
     card.innerHTML = `
       <span class="recent-cover" style="${coverStyle(track)}"></span>
       <span class="recent-title">${escapeHtml(track.title)}</span>
-      <span class="recent-artist">${escapeHtml(track.artistName || track.artist)}</span>
+      <span class="recent-artist">${escapeHtml(artistNames(track))}</span>
     `;
     card.addEventListener("click", () => loadTrack(track.id));
     recentRow.appendChild(card);
@@ -163,12 +167,18 @@ function buildList() {
     li.setAttribute("aria-label", "Play " + track.title);
     if (track.id === currentId) li.classList.add("active");
     const tag = track.coverUrl ? "" : String(i + 1).padStart(2, "0");
+    const artistLinks = trackArtists(track)
+      .map(
+        (a) =>
+          `<a class="artist-link" href="/artist.html?name=${encodeURIComponent(a.username)}">${escapeHtml(a.name)}</a>`
+      )
+      .join(", ");
     li.innerHTML = `
       <div class="track-cover" style="${coverStyle(track)}">${tag}</div>
       <div class="track-main">
         <p class="track-title">${escapeHtml(track.title)}</p>
         <p class="track-meta">
-          <a class="artist-link" href="/artist.html?name=${encodeURIComponent(track.artist || "")}">${escapeHtml(track.artistName || track.artist)}</a>
+          ${artistLinks}
           · ${escapeHtml(track.genre || "Music")}
           · ${track.plays || 0} play${track.plays === 1 ? "" : "s"}
         </p>
@@ -208,6 +218,15 @@ function buildList() {
     rows.push(li);
   });
   syncState();
+}
+
+function trackArtists(track) {
+  if (track.artists && track.artists.length) return track.artists;
+  return [{ username: track.artist || "", name: track.artistName || track.artist || "" }];
+}
+
+function artistNames(track) {
+  return trackArtists(track).map((a) => a.name).join(", ");
 }
 
 async function toggleLike(track) {
@@ -259,7 +278,7 @@ function loadTrack(id, keepQueue) {
   try { localStorage.setItem("jcarlos_last_track", id); } catch (err) {}
   audio.src = "/media/" + id;
   playerTitle.textContent = track.title;
-  playerArtist.textContent = (track.artistName || track.artist) + " · " + (track.genre || "Music");
+  playerArtist.textContent = artistNames(track) + " · " + (track.genre || "Music");
   playerCover.style.cssText = coverStyle(track);
   playerCover.textContent = "";
   curTime.textContent = "0:00";
