@@ -1749,3 +1749,4 @@ select:focus,
 :root[data-role="admin"]:not([data-theme="apple"]) #adminNav { display: inline-block !important; }
 
 /* deploy-check 1798291081 */
+.panel-subtitle { margin: 18px 0 6px; font-size: 1rem; font-weight: 600; }

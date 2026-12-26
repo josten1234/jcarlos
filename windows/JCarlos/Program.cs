@@ -62,6 +62,15 @@ namespace JCarlos
             catch { }
         }
 
+        public static void Clear()
+        {
+            try
+            {
+                if (File.Exists(FilePath)) File.Delete(FilePath);
+            }
+            catch { }
+        }
+
         public static string[] Load()
         {
             try
@@ -677,6 +686,9 @@ namespace JCarlos
                     var lu = r.TryGetProperty("username", out var uv) && uv.ValueKind == JsonValueKind.String ? uv.GetString() : "";
                     var lp = r.TryGetProperty("password", out var pwv) && pwv.ValueKind == JsonValueKind.String ? pwv.GetString() : "";
                     if (!string.IsNullOrEmpty(lu) && !string.IsNullOrEmpty(lp)) SavedLogin.Save(lu, lp);
+                    break;
+                case "forgetLogin":
+                    SavedLogin.Clear();
                     break;
                 case "laterUpdate":
                     break;

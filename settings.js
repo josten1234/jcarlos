@@ -154,6 +154,14 @@
         sendToApp({ action: "setAutoUpdate", value: appAuto.checked });
       });
     }
+    const forgetLoginBtn = document.getElementById("forgetLoginBtn");
+    const savedLoginMsg = document.getElementById("savedLoginMsg");
+    if (forgetLoginBtn) {
+      forgetLoginBtn.addEventListener("click", () => {
+        sendToApp({ action: "forgetLogin" });
+        if (savedLoginMsg) savedLoginMsg.textContent = "Saved login removed from this computer.";
+      });
+    }
     if (appCheckBtn) {
       appCheckBtn.addEventListener("click", () => {
         if (appUpdateBtn) appUpdateBtn.hidden = true;

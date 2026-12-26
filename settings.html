@@ -86,6 +86,12 @@
         <button class="btn-primary btn-app" id="appUpdateBtn" type="button" hidden>Update Now</button>
       </div>
       <p class="panel-text small-note" id="appUpdateMsg" role="status"></p>
+      <h3 class="panel-subtitle">Saved login</h3>
+      <p class="panel-text small-note">This app saved your username and password on this computer so the login page fills them in. You can remove them here.</p>
+      <div class="btn-row">
+        <button class="btn-secondary" id="forgetLoginBtn" type="button">Forget saved login</button>
+      </div>
+      <p class="panel-text small-note" id="savedLoginMsg" role="status"></p>
     </section>
 
     <section class="admin-panel" id="appsPanel">
@@ -118,6 +124,6 @@
   </main>
 
   <script src="account.js"></script>
-  <script src="settings.js"></script>
+  <script src="settings.js?v=2"></script>
 </body>
 </html>

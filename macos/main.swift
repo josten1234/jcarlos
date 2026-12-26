@@ -520,6 +520,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             if let u = body["username"] as? String, let p = body["password"] as? String, !u.isEmpty, !p.isEmpty {
                 saveSavedLogin(username: u, password: p)
             }
+        case "forgetLogin":
+            forgetSavedLogin()
         case "laterUpdate":
             break
         case "installUpdate":
@@ -561,6 +563,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if password.hasSuffix("\n") { password.removeLast() }
         if password.isEmpty { return nil }
         return (username, password)
+    }
+
+    func forgetSavedLogin() {
+        if let username = UserDefaults.standard.string(forKey: "savedLoginUsername"), !username.isEmpty {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+            p.arguments = ["delete-generic-password", "-s", "JCarlos", "-a", username]
+            p.standardOutput = Pipe()
+            p.standardError = Pipe()
+            try? p.run()
+            p.waitUntilExit()
+        }
+        UserDefaults.standard.removeObject(forKey: "savedLoginUsername")
     }
 
     func checkUpdateFromPage() {
