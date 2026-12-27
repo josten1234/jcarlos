@@ -295,6 +295,8 @@ a { color: inherit; text-decoration: none; }
 .player-info { min-width: 0; }
 .player-title { margin: 0 0 2px; font-weight: 600; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-artist { margin: 0; color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-next { margin: 2px 0 0; color: var(--accent); font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-next:empty { display: none; }
 
 .player-controls { display: flex; align-items: center; gap: 6px; }
 

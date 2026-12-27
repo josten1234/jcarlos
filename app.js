@@ -36,6 +36,7 @@ const recentPlayedSection = $("recentPlayed");
 const recentPlayedRow = $("recentPlayedRow");
 const playlistBanner = $("playlistBanner");
 const lyricsBtn = $("lyricsBtn");
+const playerNext = $("playerNext");
 
 const playIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
 const pauseIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
@@ -139,6 +140,7 @@ function playNext(id) {
     loadTrack(id, false, false);
   } else {
     queue = buildQueue();
+    updateNextUp();
   }
   showToast("Play next: " + track.title);
 }
@@ -156,6 +158,7 @@ function addToQueue(id) {
     loadTrack(id, false, false);
   } else {
     queue = buildQueue();
+    updateNextUp();
   }
   showToast("Added to queue: " + track.title);
 }
@@ -176,6 +179,29 @@ function buildQueue() {
     }
   }
   return ids;
+}
+
+function nextUpTrack() {
+  if (!currentId) return null;
+  if (queue.length === 0) queue = buildQueue();
+  if (queue.length === 0) return null;
+  let idx = queue.indexOf(currentId);
+  if (idx === -1) idx = -1;
+  const nextId = queue[(idx + 1) % queue.length];
+  if (nextId === currentId) return null;
+  return trackById(nextId) || null;
+}
+
+function updateNextUp() {
+  if (!playerNext) return;
+  const next = nextUpTrack();
+  if (!currentId) {
+    playerNext.textContent = "";
+  } else if (next) {
+    playerNext.textContent = "Next: " + next.title;
+  } else {
+    playerNext.textContent = "Nothing up next";
+  }
 }
 
 function updateCounts() {
@@ -260,6 +286,7 @@ function buildList() {
   trackListMsg.hidden = true;
   updateCounts();
   buildRecent();
+  updateNextUp();
   const list = visibleTracks();
   if (tracks.length === 0) {
     trackListMsg.textContent = "No tracks yet.";
@@ -429,6 +456,7 @@ function loadTrack(id, keepQueue, autoplay) {
   durTime.textContent = "0:00";
   progress.value = 0;
   updateRowStates();
+  updateNextUp();
   const url = new URL(location.href);
   url.searchParams.delete("playlist");
   url.searchParams.set("track", id);
@@ -641,8 +669,8 @@ searchInput.addEventListener("input", () => {
   searchTimer = setTimeout(() => buildList(), 120);
 });
 sortSelect.addEventListener("change", () => {
-  buildList();
   if (currentId && queue.length) queue = buildQueue();
+  buildList();
 });
 likedBtn.addEventListener("click", () => {
   likedOnly = !likedOnly;
@@ -653,6 +681,7 @@ shuffleBtn.addEventListener("click", () => {
   shuffleOn = !shuffleOn;
   shuffleBtn.setAttribute("aria-pressed", String(shuffleOn));
   if (currentId !== null) queue = buildQueue();
+  updateNextUp();
 });
 
 audio.volume = Number(volume.value);
@@ -672,6 +701,7 @@ function applyRepeat(mode) {
     repeatMode === "one" ? "Repeat: this song" : repeatMode === "all" ? "Repeat: all songs" : "Repeat: off";
   repeatBtn.setAttribute("aria-label", label);
   repeatBtn.title = label;
+  updateNextUp();
 }
 
 try {
