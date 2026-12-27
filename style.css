@@ -1836,27 +1836,47 @@ select:focus,
 .queue-list { overflow-y: auto; padding: 0 6px 8px; display: grid; gap: 2px; }
 .queue-item {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-columns: 18px 36px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   text-align: left;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  padding: 7px 8px;
+  padding: 7px 6px 7px 4px;
   border-radius: 10px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .queue-item:hover { background: var(--hover-tint); }
-.queue-item.active { background: var(--track-active); }
+.queue-item.active { background: var(--track-active); cursor: default; }
+.queue-item.dragging { pointer-events: none; opacity: 0.55; background: var(--track-active); }
+.queue-drag, .queue-drag-spacer { width: 18px; height: 30px; display: grid; place-items: center; color: var(--muted); }
+.queue-drag { cursor: grab; touch-action: none; }
+.queue-drag:active { cursor: grabbing; color: var(--accent); }
+.queue-play, .queue-remove {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.queue-play:hover { color: var(--accent); background: var(--hover-tint); }
+.queue-remove:hover { color: #ff6b6b; background: var(--hover-tint); }
 .queue-item-cover { width: 36px; height: 36px; border-radius: 8px; }
 .queue-item-main { min-width: 0; display: block; }
 .queue-item-title { display: block; margin: 0; font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .queue-item-artist { display: block; margin: 0; color: var(--muted); font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.queue-item-tag { color: var(--accent); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+.queue-item-tag { grid-column: 4 / -1; justify-self: end; color: var(--accent); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 .queue-empty { margin: 0; padding: 8px 10px 12px; color: var(--muted); font-size: 0.86rem; }
 
-/* deploy-check 1798291081 */
+/* deploy-check 1798291400 */
 .panel-subtitle { margin: 18px 0 6px; font-size: 1rem; font-weight: 600; }

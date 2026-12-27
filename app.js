@@ -225,6 +225,74 @@ function queueOrder() {
   return ordered;
 }
 
+const gripIcon = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M9 5h2v2H9zm4 0h2v2h-2zM9 9h2v2H9zm4 0h2v2h-2zm-4 4h2v2H9zm4 0h2v2h-2zm-4 4h2v2H9zm4 0h2v2h-2z"/></svg>';
+const playSmallIcon = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
+const closeSmallIcon = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z"/></svg>';
+
+function applyQueueOrder(upcomingIds) {
+  // Make the shown order the queue order, so drag and remove keep working.
+  manualQueue = upcomingIds.slice();
+  queue = (currentId ? [currentId] : []).concat(upcomingIds);
+  updateNextUp();
+}
+
+function playFromQueue(id) {
+  manualQueue = manualQueue.filter((x) => x !== id);
+  closeQueuePop();
+  if (id === currentId) {
+    if (audio.paused) audio.play().catch(() => {});
+  } else {
+    loadTrack(id, true);
+  }
+}
+
+function removeFromQueue(id) {
+  if (!currentId || id === currentId) return;
+  const upcoming = queueOrder()
+    .map((t) => t.id)
+    .filter((x) => x !== currentId && x !== id);
+  applyQueueOrder(upcoming);
+}
+
+function enableQueueDrag(handle, item) {
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch (err) {}
+    item.classList.add("dragging");
+    let moved = false;
+    const onMove = (ev) => {
+      moved = true;
+      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      const over = under && under.closest ? under.closest(".queue-item") : null;
+      if (!over || over === item || !queueList.contains(over)) return;
+      if (over.classList.contains("active")) {
+        if (item.previousElementSibling !== over) queueList.insertBefore(item, over.nextSibling);
+        return;
+      }
+      const rect = over.getBoundingClientRect();
+      const after = ev.clientY > rect.top + rect.height / 2;
+      queueList.insertBefore(item, after ? over.nextSibling : over);
+    };
+    const onUp = () => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onUp);
+      handle.removeEventListener("pointercancel", onUp);
+      item.classList.remove("dragging");
+      if (!moved) return;
+      const ids = Array.from(queueList.querySelectorAll(".queue-item")).map((el) => el.dataset.id);
+      applyQueueOrder(ids.filter((x) => x !== currentId));
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onUp);
+  });
+  handle.addEventListener("click", (e) => e.stopPropagation());
+}
+
 function renderQueuePop() {
   if (!queueList) return;
   queueList.innerHTML = "";
@@ -237,27 +305,47 @@ function renderQueuePop() {
     return;
   }
   list.forEach((track) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "queue-item" + (track.id === currentId ? " active" : "");
+    const isCurrent = track.id === currentId;
+    const item = document.createElement("div");
+    item.className = "queue-item" + (isCurrent ? " active" : "");
     item.dataset.id = track.id;
+    item.setAttribute("role", "button");
+    item.setAttribute("tabindex", "0");
+    item.title = isCurrent ? "Now playing: " + track.title : "Play " + track.title;
     item.innerHTML = `
+      ${
+        isCurrent
+          ? '<span class="queue-drag-spacer" aria-hidden="true"></span>'
+          : `<span class="queue-drag" title="Drag to move">${gripIcon}</span>`
+      }
       <span class="queue-item-cover" style="${coverStyle(track)}"></span>
       <span class="queue-item-main">
         <span class="queue-item-title">${escapeHtml(track.title)}</span>
         <span class="queue-item-artist">${escapeHtml(artistNames(track))}</span>
       </span>
-      <span class="queue-item-tag">${track.id === currentId ? "Now playing" : ""}</span>
+      ${
+        isCurrent
+          ? '<span class="queue-item-tag">Now playing</span>'
+          : `<button class="queue-play" type="button" tabindex="-1" aria-label="Play ${escapeHtml(track.title)}" title="Play">${playSmallIcon}</button>
+             <button class="queue-remove" type="button" tabindex="-1" aria-label="Remove ${escapeHtml(track.title)} from queue" title="Remove">${closeSmallIcon}</button>`
+      }
     `;
-    item.addEventListener("click", () => {
-      manualQueue = manualQueue.filter((x) => x !== track.id);
-      closeQueuePop();
-      if (track.id === currentId) {
-        if (audio.paused) audio.play().catch(() => {});
-      } else {
-        loadTrack(track.id, true);
+    item.addEventListener("click", () => playFromQueue(track.id));
+    item.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        playFromQueue(track.id);
       }
     });
+    const removeBtn = item.querySelector(".queue-remove");
+    if (removeBtn) {
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        removeFromQueue(track.id);
+      });
+    }
+    const handle = item.querySelector(".queue-drag");
+    if (handle) enableQueueDrag(handle, item);
     queueList.appendChild(item);
   });
 }
