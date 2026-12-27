@@ -1847,14 +1847,14 @@ select:focus,
   font: inherit;
   padding: 7px 6px 7px 4px;
   border-radius: 10px;
-  cursor: pointer;
+  cursor: grab;
   user-select: none;
   -webkit-user-select: none;
 }
 .queue-item:hover { background: var(--hover-tint); }
 .queue-item.active { background: var(--track-active); cursor: default; }
-.queue-item.dragging { pointer-events: none; opacity: 0.55; background: var(--track-active); }
-.queue-drag, .queue-drag-spacer { width: 18px; height: 30px; display: grid; place-items: center; color: var(--muted); }
+.queue-item.dragging { opacity: 0.55; background: var(--track-active); cursor: grabbing; box-shadow: 0 0 0 1px var(--accent); }
+.queue-drag, .queue-drag-spacer { width: 18px; height: 32px; display: grid; place-items: center; color: var(--muted); }
 .queue-drag { cursor: grab; touch-action: none; }
 .queue-drag:active { cursor: grabbing; color: var(--accent); }
 .queue-play, .queue-remove {
@@ -1878,5 +1878,5 @@ select:focus,
 .queue-item-tag { grid-column: 4 / -1; justify-self: end; color: var(--accent); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 .queue-empty { margin: 0; padding: 8px 10px 12px; color: var(--muted); font-size: 0.86rem; }
 
-/* deploy-check 1798291400 */
+/* deploy-check 1798291500 */
 .panel-subtitle { margin: 18px 0 6px; font-size: 1rem; font-weight: 600; }

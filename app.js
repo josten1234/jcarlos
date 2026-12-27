@@ -254,43 +254,70 @@ function removeFromQueue(id) {
   applyQueueOrder(upcoming);
 }
 
+let queueDragEnd = 0; // time when the last queue drag ended
+
 function enableQueueDrag(handle, item) {
-  handle.addEventListener("pointerdown", (e) => {
+  const startDrag = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    try {
-      handle.setPointerCapture(e.pointerId);
-    } catch (err) {}
-    item.classList.add("dragging");
+    const startY = e.clientY;
     let moved = false;
+    const rowsNow = () => Array.from(queueList.querySelectorAll(".queue-item"));
     const onMove = (ev) => {
-      moved = true;
-      const under = document.elementFromPoint(ev.clientX, ev.clientY);
-      const over = under && under.closest ? under.closest(".queue-item") : null;
-      if (!over || over === item || !queueList.contains(over)) return;
-      if (over.classList.contains("active")) {
-        if (item.previousElementSibling !== over) queueList.insertBefore(item, over.nextSibling);
-        return;
+      if (!moved && Math.abs(ev.clientY - startY) < 4) return;
+      if (!moved) {
+        moved = true;
+        item.classList.add("dragging");
       }
-      const rect = over.getBoundingClientRect();
-      const after = ev.clientY > rect.top + rect.height / 2;
-      queueList.insertBefore(item, after ? over.nextSibling : over);
+      // Scroll the list when the pointer is near its top or bottom edge.
+      const box = queueList.getBoundingClientRect();
+      if (ev.clientY < box.top + 24) queueList.scrollTop -= 8;
+      else if (ev.clientY > box.bottom - 24) queueList.scrollTop += 8;
+      // Find the first other row whose middle is below the pointer.
+      let ref = null;
+      for (const el of rowsNow()) {
+        if (el === item) continue;
+        const r = el.getBoundingClientRect();
+        if (ev.clientY < r.top + r.height / 2) {
+          ref = el;
+          break;
+        }
+      }
+      if (ref && ref.classList.contains("active")) {
+        if (item.previousElementSibling !== ref) queueList.insertBefore(item, ref.nextSibling);
+      } else if (ref) {
+        if (item.nextElementSibling !== ref) queueList.insertBefore(item, ref);
+      } else if (item.nextElementSibling !== null) {
+        queueList.appendChild(item);
+      }
     };
     const onUp = () => {
-      handle.removeEventListener("pointermove", onMove);
-      handle.removeEventListener("pointerup", onUp);
-      handle.removeEventListener("pointercancel", onUp);
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
       item.classList.remove("dragging");
       if (!moved) return;
-      const ids = Array.from(queueList.querySelectorAll(".queue-item")).map((el) => el.dataset.id);
+      queueDragEnd = Date.now();
+      item._justDragged = true;
+      setTimeout(() => {
+        item._justDragged = false;
+      }, 0);
+      const ids = rowsNow().map((el) => el.dataset.id);
       applyQueueOrder(ids.filter((x) => x !== currentId));
     };
-    handle.addEventListener("pointermove", onMove);
-    handle.addEventListener("pointerup", onUp);
-    handle.addEventListener("pointercancel", onUp);
-  });
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+  };
+  handle.addEventListener("pointerdown", startDrag);
   handle.addEventListener("click", (e) => e.stopPropagation());
+  // With a mouse, the whole row works as a grip too. Touch uses the handle.
+  item.addEventListener("pointerdown", (e) => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    if (e.target.closest("button")) return;
+    startDrag(e);
+  });
 }
 
 function renderQueuePop() {
@@ -330,7 +357,10 @@ function renderQueuePop() {
              <button class="queue-remove" type="button" tabindex="-1" aria-label="Remove ${escapeHtml(track.title)} from queue" title="Remove">${closeSmallIcon}</button>`
       }
     `;
-    item.addEventListener("click", () => playFromQueue(track.id));
+    item.addEventListener("click", () => {
+      if (item._justDragged) return;
+      playFromQueue(track.id);
+    });
     item.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
@@ -798,7 +828,7 @@ if (queuePop) {
 
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".queue-btn") && !e.target.closest(".row-menu")) closeRowMenus();
-  if (!e.target.closest("#queuePop") && !e.target.closest("#queueListBtn")) closeQueuePop();
+  if (!e.target.closest("#queuePop") && !e.target.closest("#queueListBtn") && Date.now() - queueDragEnd > 300) closeQueuePop();
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
