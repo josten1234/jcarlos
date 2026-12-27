@@ -37,6 +37,9 @@ const recentPlayedRow = $("recentPlayedRow");
 const playlistBanner = $("playlistBanner");
 const lyricsBtn = $("lyricsBtn");
 const playerNext = $("playerNext");
+const queueListBtn = $("queueListBtn");
+const queuePop = $("queuePop");
+const queueList = $("queueList");
 
 const playIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
 const pauseIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
@@ -193,14 +196,87 @@ function nextUpTrack() {
 }
 
 function updateNextUp() {
-  if (!playerNext) return;
-  const next = nextUpTrack();
-  if (!currentId) {
-    playerNext.textContent = "";
-  } else if (next) {
-    playerNext.textContent = "Next: " + next.title;
+  if (playerNext) {
+    const next = nextUpTrack();
+    if (!currentId) {
+      playerNext.textContent = "";
+    } else if (next) {
+      playerNext.textContent = "Next: " + next.title;
+    } else {
+      playerNext.textContent = "Nothing up next";
+    }
+  }
+  if (queuePop && !queuePop.hidden) renderQueuePop();
+}
+
+function queueOrder() {
+  if (!currentId) return [];
+  if (queue.length === 0) queue = buildQueue();
+  const seen = new Set();
+  const ordered = [];
+  const start = queue.indexOf(currentId);
+  const ids = start === -1 ? queue : queue.slice(start).concat(queue.slice(0, start));
+  ids.forEach((id) => {
+    const track = trackById(id);
+    if (!track || seen.has(id)) return;
+    seen.add(id);
+    ordered.push(track);
+  });
+  return ordered;
+}
+
+function renderQueuePop() {
+  if (!queueList) return;
+  queueList.innerHTML = "";
+  const list = queueOrder();
+  if (list.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "queue-empty";
+    empty.textContent = "The queue is empty. Play a track to start a queue.";
+    queueList.appendChild(empty);
+    return;
+  }
+  list.forEach((track) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "queue-item" + (track.id === currentId ? " active" : "");
+    item.dataset.id = track.id;
+    item.innerHTML = `
+      <span class="queue-item-cover" style="${coverStyle(track)}"></span>
+      <span class="queue-item-main">
+        <span class="queue-item-title">${escapeHtml(track.title)}</span>
+        <span class="queue-item-artist">${escapeHtml(artistNames(track))}</span>
+      </span>
+      <span class="queue-item-tag">${track.id === currentId ? "Now playing" : ""}</span>
+    `;
+    item.addEventListener("click", () => {
+      manualQueue = manualQueue.filter((x) => x !== track.id);
+      closeQueuePop();
+      if (track.id === currentId) {
+        if (audio.paused) audio.play().catch(() => {});
+      } else {
+        loadTrack(track.id, true);
+      }
+    });
+    queueList.appendChild(item);
+  });
+}
+
+function closeQueuePop() {
+  if (!queuePop) return;
+  queuePop.hidden = true;
+  if (queueListBtn) queueListBtn.setAttribute("aria-expanded", "false");
+}
+
+function toggleQueuePop() {
+  if (!queuePop) return;
+  if (queuePop.hidden) {
+    if (currentId && queue.length === 0) queue = buildQueue();
+    renderQueuePop();
+    queuePop.hidden = false;
+    if (queueListBtn) queueListBtn.setAttribute("aria-expanded", "true");
   } else {
-    playerNext.textContent = "Nothing up next";
+    closeQueuePop();
   }
 }
 
@@ -622,11 +698,25 @@ if (lyricsBtn) {
   });
 }
 
+if (queueListBtn) {
+  queueListBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleQueuePop();
+  });
+}
+if (queuePop) {
+  queuePop.addEventListener("click", (e) => e.stopPropagation());
+}
+
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".queue-btn") && !e.target.closest(".row-menu")) closeRowMenus();
+  if (!e.target.closest("#queuePop") && !e.target.closest("#queueListBtn")) closeQueuePop();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeRowMenus();
+  if (e.key === "Escape") {
+    closeRowMenus();
+    closeQueuePop();
+  }
 });
 
 playAllBtn.addEventListener("click", () => {
