@@ -24,7 +24,7 @@ import urllib.request
 import wave
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -97,6 +97,8 @@ LIKES_KEY = "data/likes.json"
 PLAYLISTS_KEY = "data/playlists.json"
 ALBUMS_KEY = "data/albums.json"
 SIGNUP_KEY = "data/signup.json"
+RECENT_KEY = "data/recent.json"
+MAX_LYRICS = 10_000
 MAX_JSON = 10_000
 MAX_UPLOAD_JSON = 75_000_000
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
@@ -495,6 +497,7 @@ def public_track(track, viewer, liked_ids=frozenset(), verified=None, like_count
         "albumId": track.get("albumId") or "",
         "albumName": track.get("albumName") or "",
         "genre": track.get("genre") or "",
+        "lyrics": (track.get("lyrics") or "") if viewer and is_track_artist(track, viewer["username"]) else "",
         "cover": track.get("cover") or GRADIENTS[0],
         "coverUrl": f"/cover/{track['id']}" if track.get("coverPath") else None,
         "duration": track.get("duration") or 0,
@@ -939,6 +942,73 @@ class Handler(BaseHTTPRequestHandler):
                 200, {"playlists": [expand_playlist(p, tracks, user, liked_ids, verified, counts) for p in mine]}
             )
 
+        shared_playlist = re.fullmatch(r"/api/playlists/([A-Za-z0-9_-]+)", path)
+        if shared_playlist:
+            user = self.current_user()
+            if not user:
+                return self.send_json(401, {"error": "Not logged in"})
+            if not is_configured():
+                return self.send_json(503, {"error": CONFIG_ERROR})
+            with _tracks_lock:
+                tracks = read_tracks()
+                playlists = read_playlists()
+                likes = read_likes()
+            if tracks is None:
+                return self.send_json(502, {"error": "Could not read tracks from Supabase Storage."})
+            playlist = next((p for p in playlists if p.get("id") == shared_playlist.group(1)), None)
+            if not playlist:
+                return self.send_json(404, {"error": "Playlist not found."})
+            liked_ids = set(likes.get(user["id"]) or [])
+            expanded = expand_playlist(
+                playlist, tracks, user, liked_ids, verified_usernames(), like_counts_of(likes)
+            )
+            expanded["ownerUsername"] = playlist.get("ownerUsername") or ""
+            return self.send_json(200, {"playlist": expanded})
+
+        if path == "/api/recent":
+            user = self.current_user()
+            if not user:
+                return self.send_json(401, {"error": "Not logged in"})
+            if not is_configured():
+                return self.send_json(503, {"error": CONFIG_ERROR})
+            with _tracks_lock:
+                tracks = read_tracks()
+                likes = read_likes()
+                recent = read_doc(RECENT_KEY, {})
+            if tracks is None:
+                return self.send_json(502, {"error": "Could not read tracks from Supabase Storage."})
+            ids = recent.get(user["id"]) if isinstance(recent, dict) else []
+            by_id = {t["id"]: t for t in tracks}
+            liked_ids = set(likes.get(user["id"]) or [])
+            verified = verified_usernames()
+            counts = like_counts_of(likes)
+            played = [
+                public_track(by_id[tid], user, liked_ids, verified, counts)
+                for tid in (ids or [])[:12]
+                if tid in by_id
+            ]
+            return self.send_json(200, {"tracks": played})
+
+        track_match = re.fullmatch(r"/api/tracks/([A-Za-z0-9_-]+)", path)
+        if track_match:
+            user = self.current_user()
+            if not user:
+                return self.send_json(401, {"error": "Not logged in"})
+            if not is_configured():
+                return self.send_json(503, {"error": CONFIG_ERROR})
+            with _tracks_lock:
+                tracks = read_tracks()
+                likes = read_likes()
+            if tracks is None:
+                return self.send_json(502, {"error": "Could not read tracks from Supabase Storage."})
+            track = next((t for t in tracks if t["id"] == track_match.group(1)), None)
+            if not track:
+                return self.send_json(404, {"error": "Track not found."})
+            liked_ids = set(likes.get(user["id"]) or [])
+            data = public_track(track, user, liked_ids, verified_usernames(), like_counts_of(likes))
+            data["lyrics"] = track.get("lyrics") or ""
+            return self.send_json(200, {"track": data})
+
         if path == "/api/admin/users":
             admin = self.current_user()
             if not admin:
@@ -975,7 +1045,7 @@ class Handler(BaseHTTPRequestHandler):
         if not user:
             if path.startswith("/api/"):
                 return self.send_json(401, {"error": "Not logged in"})
-            return self.redirect("/login.html")
+            return self.redirect("/login.html?next=" + quote(self.path, safe=""))
 
         media = re.fullmatch(r"/media/([A-Za-z0-9_-]+)", path)
         if media:
@@ -1072,6 +1142,9 @@ class Handler(BaseHTTPRequestHandler):
         stats_match = re.fullmatch(r"/api/tracks/([A-Za-z0-9_-]+)/stats", path)
         if stats_match:
             return self.api_track_stats(stats_match.group(1))
+
+        if path == "/api/recent":
+            return self.api_add_recent(user)
 
         if path == "/api/profile":
             return self.api_update_profile(user)
@@ -1554,6 +1627,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self.read_json(limit=MAX_UPLOAD_JSON)
         title = str(data.get("title") or "").strip()
         genre = str(data.get("genre") or "").strip() or "Other"
+        lyrics = str(data.get("lyrics") or "").strip()
         audio_base64 = data.get("audioBase64")
         audio_type = str(data.get("audioType") or "")
         if not title:
@@ -1562,6 +1636,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "Title must be 100 characters or fewer."})
         if len(genre) > 40:
             return self.send_json(400, {"error": "Genre must be 40 characters or fewer."})
+        if len(lyrics) > MAX_LYRICS:
+            return self.send_json(400, {"error": "Lyrics must be 10,000 characters or fewer."})
         if audio_type not in AUDIO_TYPES:
             return self.send_json(
                 400, {"error": "Audio must be a WAV, MP3, M4A, OGG, WebM or FLAC file."}
@@ -1619,6 +1695,7 @@ class Handler(BaseHTTPRequestHandler):
                 "albumId": album["id"] if album else "",
                 "albumName": (album.get("name") or "") if album else "",
                 "genre": genre,
+                "lyrics": lyrics,
                 "cover": GRADIENTS[secrets.randbelow(len(GRADIENTS))],
                 "coverPath": cover_path,
                 "audioPath": audio_path,
@@ -1745,6 +1822,25 @@ class Handler(BaseHTTPRequestHandler):
             if not write_doc(LIKES_KEY, likes):
                 return self.send_json(502, {"error": "Could not save your like."})
         return self.send_json(200, {"trackId": track_id, "liked": liked})
+
+    def api_add_recent(self, user):
+        data = self.read_json()
+        track_id = str(data.get("trackId") or "").strip()
+        if not track_id:
+            return self.send_json(400, {"error": "Track not found."})
+        with _tracks_lock:
+            tracks = read_tracks() or []
+            if not any(t["id"] == track_id for t in tracks):
+                return self.send_json(404, {"error": "Track not found."})
+            recent = read_doc(RECENT_KEY, {})
+            if not isinstance(recent, dict):
+                recent = {}
+            mine = [i for i in (recent.get(user["id"]) or []) if i != track_id]
+            mine.insert(0, track_id)
+            recent[user["id"]] = mine[:40]
+            if not write_doc(RECENT_KEY, recent):
+                return self.send_json(502, {"error": "Could not save your recently played list."})
+        return self.send_json(200, {"ok": True})
 
     def api_track_stats(self, track_id):
         data = self.read_json()
@@ -1885,6 +1981,11 @@ class Handler(BaseHTTPRequestHandler):
                 if len(genre) > 40:
                     return self.send_json(400, {"error": "Genre must be 40 characters or fewer."})
                 track["genre"] = genre
+            if "lyrics" in data:
+                lyrics = str(data.get("lyrics") or "").strip()
+                if len(lyrics) > MAX_LYRICS:
+                    return self.send_json(400, {"error": "Lyrics must be 10,000 characters or fewer."})
+                track["lyrics"] = lyrics
             old_cover = track.get("coverPath")
             new_cover = old_cover
             if cover is not None:

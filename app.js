@@ -1,6 +1,7 @@
 let tracks = [];
 let currentId = null;
 let queue = []; // ordered track ids for prev/next
+let manualQueue = []; // track ids added by "Play next" / "Add to queue"
 let shuffleOn = false;
 let likedOnly = false;
 let seeking = false;
@@ -31,7 +32,10 @@ const likedBtn = $("likedBtn");
 const shuffleBtn = $("shuffleBtn");
 const recentSection = $("recent");
 const recentRow = $("recentRow");
+const recentPlayedSection = $("recentPlayed");
+const recentPlayedRow = $("recentPlayedRow");
 const playlistBanner = $("playlistBanner");
+const lyricsBtn = $("lyricsBtn");
 
 const playIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
 const pauseIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
@@ -101,11 +105,75 @@ function shuffled(ids) {
   return copy;
 }
 
+let toastTimer = null;
+function showToast(text) {
+  let el = $("jcToast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "jcToast";
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function closeRowMenus() {
+  document.querySelectorAll(".row-menu").forEach((m) => (m.hidden = true));
+  document.querySelectorAll(".queue-btn").forEach((b) => b.setAttribute("aria-expanded", "false"));
+}
+
+function playNext(id) {
+  const track = trackById(id);
+  if (!track) return;
+  if (id === currentId) {
+    showToast("This track is playing now.");
+    return;
+  }
+  manualQueue = manualQueue.filter((x) => x !== id);
+  manualQueue.unshift(id);
+  if (currentId === null) {
+    loadTrack(id, false, false);
+  } else {
+    queue = buildQueue();
+  }
+  showToast("Play next: " + track.title);
+}
+
+function addToQueue(id) {
+  const track = trackById(id);
+  if (!track) return;
+  if (id === currentId) {
+    showToast("This track is playing now.");
+    return;
+  }
+  manualQueue = manualQueue.filter((x) => x !== id);
+  manualQueue.push(id);
+  if (currentId === null) {
+    loadTrack(id, false, false);
+  } else {
+    queue = buildQueue();
+  }
+  showToast("Added to queue: " + track.title);
+}
+
 function buildQueue() {
-  const ids = visibleTracks().map((t) => t.id);
+  let ids = visibleTracks().map((t) => t.id);
   if (shuffleOn) {
     const rest = shuffled(ids.filter((id) => id !== currentId));
-    return currentId && ids.includes(currentId) ? [currentId].concat(rest) : rest;
+    ids = currentId && ids.includes(currentId) ? [currentId].concat(rest) : rest;
+  }
+  const manual = manualQueue.filter((id) => id !== currentId && trackById(id));
+  if (manual.length) {
+    ids = ids.filter((id) => !manual.includes(id));
+    if (currentId && ids.includes(currentId)) {
+      ids.splice(ids.indexOf(currentId) + 1, 0, ...manual);
+    } else {
+      ids = manual.concat(ids);
+    }
   }
   return ids;
 }
@@ -114,6 +182,50 @@ function updateCounts() {
   if (trackCount) {
     trackCount.textContent = tracks.length === 1 ? "New playlist · 1 track" : `New playlist · ${tracks.length} tracks`;
   }
+}
+
+function renderRecentPlayed(list) {
+  if (!recentPlayedSection || !recentPlayedRow) return;
+  recentPlayedRow.innerHTML = "";
+  if (!list || list.length === 0) {
+    recentPlayedSection.hidden = true;
+    return;
+  }
+  recentPlayedSection.hidden = false;
+  list.forEach((track) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "recent-card";
+    card.setAttribute("aria-label", "Play " + track.title);
+    card.innerHTML = `
+      <span class="recent-cover" style="${coverStyle(track)}"></span>
+      <span class="recent-title">${escapeHtml(track.title)}</span>
+      <span class="recent-artist">${escapeHtml(artistNames(track))}${track.verified ? NW.verifiedBadgeHtml() : ""}</span>
+    `;
+    card.addEventListener("click", () => loadTrack(track.id));
+    recentPlayedRow.appendChild(card);
+  });
+}
+
+async function loadRecentPlayed() {
+  if (!recentPlayedSection) return;
+  try {
+    const res = await fetch("/api/recent");
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    renderRecentPlayed(data.tracks || []);
+  } catch (err) {}
+}
+
+async function recordRecent(id) {
+  try {
+    await fetch("/api/recent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trackId: id }),
+    });
+  } catch (err) {}
+  loadRecentPlayed();
 }
 
 function buildRecent() {
@@ -188,18 +300,43 @@ function buildList() {
       <span class="track-bars" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="track-dur">0:00</span>
       <button class="like-btn${track.liked ? " liked" : ""}" type="button" aria-label="${track.liked ? "Unlike" : "Like"} ${escapeHtml(track.title)}" title="${track.liked ? "Unlike" : "Like"}">${heartIcon}</button>
+      <button class="queue-btn icon-btn" type="button" aria-label="More options for ${escapeHtml(track.title)}" title="More" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+      </button>
+      <div class="row-menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-act="next">Play next</button>
+        <button type="button" role="menuitem" data-act="queue">Add to queue</button>
+        <a role="menuitem" href="/lyrics.html?track=${encodeURIComponent(track.id)}">Lyrics</a>
+      </div>
       <button class="track-play" type="button" aria-label="Play ${escapeHtml(track.title)}">${playIcon}</button>
     `;
     li.addEventListener("click", (e) => {
-      if (e.target.closest(".artist-link") || e.target.closest(".like-btn")) return;
+      if (e.target.closest(".artist-link") || e.target.closest(".like-btn") || e.target.closest(".queue-btn") || e.target.closest(".row-menu")) return;
       toggleTrack(track.id);
     });
     li.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
-        if (e.target.closest(".artist-link") || e.target.closest(".like-btn")) return;
+        if (e.target.closest(".artist-link") || e.target.closest(".like-btn") || e.target.closest(".queue-btn") || e.target.closest(".row-menu")) return;
         e.preventDefault();
         toggleTrack(track.id);
       }
+    });
+    const queueBtn = li.querySelector(".queue-btn");
+    const rowMenu = li.querySelector(".row-menu");
+    queueBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = rowMenu.hidden;
+      closeRowMenus();
+      rowMenu.hidden = !willOpen;
+      queueBtn.setAttribute("aria-expanded", String(willOpen));
+    });
+    rowMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const act = e.target.closest("[data-act]");
+      if (!act) return;
+      closeRowMenus();
+      if (act.dataset.act === "next") playNext(track.id);
+      else if (act.dataset.act === "queue") addToQueue(track.id);
     });
     li.querySelector(".artist-link").addEventListener("click", (e) => e.stopPropagation());
     li.querySelector(".like-btn").addEventListener("click", (e) => {
@@ -319,6 +456,7 @@ function step(dir) {
   let idx = queue.indexOf(currentId);
   if (idx === -1) idx = dir > 0 ? -1 : 0;
   const nextId = queue[(idx + dir + queue.length) % queue.length];
+  if (dir > 0) manualQueue = manualQueue.filter((x) => x !== nextId);
   loadTrack(nextId, true);
 }
 
@@ -387,6 +525,7 @@ audio.addEventListener("play", () => {
   if (playStatTrackId && playStatTrackId === currentId) {
     playStatTrackId = null;
     sendStat(currentId, "play");
+    recordRecent(currentId);
   }
 });
 audio.addEventListener("pause", syncState);
@@ -448,6 +587,19 @@ playBtn.addEventListener("click", () => {
 
 prevBtn.addEventListener("click", () => step(-1));
 nextBtn.addEventListener("click", () => step(1));
+
+if (lyricsBtn) {
+  lyricsBtn.addEventListener("click", () => {
+    if (currentId) location.href = "/lyrics.html?track=" + encodeURIComponent(currentId);
+  });
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".queue-btn") && !e.target.closest(".row-menu")) closeRowMenus();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeRowMenus();
+});
 
 playAllBtn.addEventListener("click", () => {
   const list = visibleTracks();
@@ -559,11 +711,20 @@ async function loadTracks() {
 
 async function startPlaylist(playlistId) {
   try {
-    const res = await fetch("/api/playlists");
-    if (!res.ok) return;
+    const res = await fetch("/api/playlists/" + encodeURIComponent(playlistId));
     const data = await res.json().catch(() => ({}));
-    const playlist = (data.playlists || []).find((p) => p.id === playlistId);
-    if (!playlist || !playlist.tracks || playlist.tracks.length === 0) return;
+    if (!res.ok) {
+      playlistBanner.textContent = data.error || "Playlist not found.";
+      playlistBanner.hidden = false;
+      return;
+    }
+    const playlist = data.playlist || {};
+    if (!playlist.tracks || playlist.tracks.length === 0) {
+      playlistBanner.textContent = "This playlist has no tracks yet.";
+      playlistBanner.hidden = false;
+      return;
+    }
+    manualQueue = [];
     playlistBanner.textContent = "Playing playlist: " + playlist.name;
     playlistBanner.hidden = false;
     queue = playlist.tracks.map((t) => t.id);
@@ -579,6 +740,7 @@ async function init() {
   if (studioNav) studioNav.hidden = !(user.role === "artist" || user.role === "admin");
   if (adminNav) adminNav.hidden = user.role !== "admin";
   await loadTracks();
+  loadRecentPlayed();
   const params = new URLSearchParams(location.search);
   const playlistId = params.get("playlist");
   const trackId = params.get("track");

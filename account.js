@@ -44,7 +44,7 @@
   async function refresh() {
     const res = await fetch("/api/me");
     if (!res.ok) {
-      location.href = "/login.html";
+      location.href = "/login.html?next=" + encodeURIComponent(location.pathname + location.search);
       throw new Error("not logged in");
     }
     const data = await res.json();

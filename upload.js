@@ -4,6 +4,7 @@ const trackTitle = $("trackTitle");
 const trackGenre = $("trackGenre");
 const trackAudio = $("trackAudio");
 const trackCover = $("trackCover");
+const trackLyrics = $("trackLyrics");
 const albumSelect = $("albumSelect");
 const newAlbumName = $("newAlbumName");
 const uploadBtn = $("uploadBtn");
@@ -364,6 +365,10 @@ function openEditor(li, track) {
       <span>Replace cover image (optional)</span>
       <input name="cover" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
     </label>
+    <label class="field">
+      <span>Lyrics (optional)</span>
+      <textarea name="lyrics" maxlength="10000" rows="6" placeholder="Paste the song lyrics here">${escapeHtml(track.lyrics || "")}</textarea>
+    </label>
     <p class="form-msg edit-msg" role="status"></p>
     <div class="row-actions edit-actions">
       <button class="btn-primary" type="submit">Save changes</button>
@@ -386,7 +391,7 @@ function openEditor(li, track) {
       flash(msg, "Enter a track title.", "error");
       return;
     }
-    const payload = { title, genre, albumId: form.elements.album.value };
+    const payload = { title, genre, albumId: form.elements.album.value, lyrics: form.elements.lyrics.value.trim() };
     const coverFile = form.elements.cover.files[0];
     if (coverFile) {
       const cover = await processCover(coverFile);
@@ -526,6 +531,7 @@ uploadForm.addEventListener("submit", async (e) => {
           audioBase64: await readBase64(files[i]),
           audioType: fileType(files[i], EXT_AUDIO_TYPES),
         };
+        if (files.length === 1 && trackLyrics) payload.lyrics = trackLyrics.value.trim();
         if (albumId) payload.albumId = albumId;
         if (cover) {
           payload.coverBase64 = cover.base64;

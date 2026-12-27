@@ -96,12 +96,26 @@ function render() {
         flash(msg, "Add a track first.", "error");
       }
     });
+    const share = document.createElement("button");
+    share.type = "button";
+    share.className = "btn-secondary";
+    share.textContent = "Share";
+    share.title = "Copy a link to this playlist";
+    share.addEventListener("click", async () => {
+      const url = location.origin + "/index.html?playlist=" + encodeURIComponent(pl.id);
+      try {
+        await navigator.clipboard.writeText(url);
+        flash(msg, "Link copied. Send it to someone with a JCarlos account.", "success");
+      } catch (err) {
+        flash(msg, "Could not copy the link. Open this link yourself: " + url, "error");
+      }
+    });
     const del = document.createElement("button");
     del.type = "button";
     del.className = "btn-small";
     del.textContent = "Delete playlist";
     del.addEventListener("click", () => deletePlaylist(pl));
-    headActions.append(play, del);
+    headActions.append(play, share, del);
     head.append(left, headActions);
 
     const msg = document.createElement("p");

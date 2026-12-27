@@ -36,10 +36,17 @@ window.__jcFillLogin = function (username, password) {
 };
 if (jcInApp) setTimeout(() => jcSendToApp({ action: "getSavedLogin" }), 200);
 
+// Where to go after login (keeps shared playlist links working).
+const nextParam = new URLSearchParams(location.search).get("next") || "";
+function nextUrl() {
+  if (nextParam.startsWith("/") && !nextParam.startsWith("//") && !nextParam.startsWith("/login")) return nextParam;
+  return "/index.html";
+}
+
 // If already logged in, go straight to the music.
 fetch("/api/me")
   .then((res) => {
-    if (res.ok) location.href = "/index.html";
+    if (res.ok) location.href = nextUrl();
   })
   .catch(() => {});
 
@@ -66,7 +73,7 @@ form.addEventListener("submit", async (e) => {
       return;
     }
     if (jcInApp) jcSendToApp({ action: "saveLogin", username, password });
-    location.href = "/index.html";
+    location.href = nextUrl();
   } catch (err) {
     errorEl.textContent = "Cannot reach the server.";
   } finally {
@@ -169,7 +176,7 @@ registerForm.addEventListener("submit", async (e) => {
     });
     if (login.ok) {
       if (jcInApp) jcSendToApp({ action: "saveLogin", username, password });
-      location.href = "/index.html";
+      location.href = nextUrl();
       return;
     }
     showRegister(false);
