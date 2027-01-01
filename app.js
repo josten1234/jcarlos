@@ -40,6 +40,15 @@ const playerNext = $("playerNext");
 const queueListBtn = $("queueListBtn");
 const queuePop = $("queuePop");
 const queueList = $("queueList");
+const lyricsPop = $("lyricsPop");
+const lyricsPopCover = $("lyricsPopCover");
+const lyricsPopTitle = $("lyricsPopTitle");
+const lyricsPopArtist = $("lyricsPopArtist");
+const lyricsPopBody = $("lyricsPopBody");
+const lyricsPopNote = $("lyricsPopNote");
+const lyricsPopText = $("lyricsPopText");
+const lyricsPopClose = $("lyricsPopClose");
+const lyricsCache = new Map(); // track id -> track data with lyrics
 
 const playIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>';
 const pauseIcon = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
@@ -386,9 +395,85 @@ function closeQueuePop() {
   if (queueListBtn) queueListBtn.setAttribute("aria-expanded", "false");
 }
 
+function showLyricsNote(text) {
+  lyricsPopText.hidden = true;
+  lyricsPopNote.hidden = false;
+  lyricsPopNote.textContent = text;
+}
+
+function renderLyricsPop(track) {
+  lyricsPopCover.style.cssText = coverStyle(track);
+  lyricsPopTitle.textContent = track.title;
+  lyricsPopArtist.textContent = artistNames(track);
+  const lyrics = (track.lyrics || "").trim();
+  if (lyrics) {
+    lyricsPopText.textContent = lyrics;
+    lyricsPopText.hidden = false;
+    lyricsPopNote.hidden = true;
+    lyricsPopBody.scrollTop = 0;
+  } else {
+    showLyricsNote("No lyrics added for this track yet.");
+  }
+}
+
+async function openLyricsPop(id) {
+  if (!lyricsPop || !id) return;
+  const track = trackById(id);
+  if (!track) return;
+  closeQueuePop();
+  lyricsPop.hidden = false;
+  if (lyricsBtn) {
+    lyricsBtn.setAttribute("aria-expanded", "true");
+    if (currentId === id) lyricsBtn.title = "Lyrics";
+  }
+  lyricsPopCover.style.cssText = coverStyle(track);
+  lyricsPopTitle.textContent = track.title;
+  lyricsPopArtist.textContent = artistNames(track);
+  if (lyricsCache.has(id)) {
+    renderLyricsPop(Object.assign({}, track, lyricsCache.get(id)));
+    return;
+  }
+  showLyricsNote("Loading lyrics…");
+  try {
+    const res = await fetch("/api/tracks/" + encodeURIComponent(id));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.track) {
+      if (lyricsPop.hidden) return;
+      showLyricsNote(data.error || "Could not load the lyrics.");
+      return;
+    }
+    lyricsCache.set(id, { lyrics: data.track.lyrics || "" });
+    if (lyricsPop.hidden || currentLyricsId !== id) return;
+    renderLyricsPop(Object.assign({}, track, data.track));
+  } catch (err) {
+    if (lyricsPop.hidden) return;
+    showLyricsNote("Cannot reach the server.");
+  }
+}
+
+let currentLyricsId = null;
+
+function closeLyricsPop() {
+  if (!lyricsPop) return;
+  lyricsPop.hidden = true;
+  currentLyricsId = null;
+  if (lyricsBtn) lyricsBtn.setAttribute("aria-expanded", "false");
+}
+
+function toggleLyricsPop(id) {
+  if (!lyricsPop || !id) return;
+  if (!lyricsPop.hidden && currentLyricsId === id) {
+    closeLyricsPop();
+    return;
+  }
+  currentLyricsId = id;
+  openLyricsPop(id);
+}
+
 function toggleQueuePop() {
   if (!queuePop) return;
   if (queuePop.hidden) {
+    closeLyricsPop();
     if (currentId && queue.length === 0) queue = buildQueue();
     renderQueuePop();
     queuePop.hidden = false;
@@ -527,7 +612,7 @@ function buildList() {
       <div class="row-menu" role="menu" hidden>
         <button type="button" role="menuitem" data-act="next">Play next</button>
         <button type="button" role="menuitem" data-act="queue">Add to queue</button>
-        <a role="menuitem" href="/lyrics.html?track=${encodeURIComponent(track.id)}">Lyrics</a>
+        <button type="button" role="menuitem" data-act="lyrics">Lyrics</button>
       </div>
       <button class="track-play" type="button" aria-label="Play ${escapeHtml(track.title)}">${playIcon}</button>
     `;
@@ -558,6 +643,10 @@ function buildList() {
       closeRowMenus();
       if (act.dataset.act === "next") playNext(track.id);
       else if (act.dataset.act === "queue") addToQueue(track.id);
+      else if (act.dataset.act === "lyrics") {
+        currentLyricsId = track.id;
+        openLyricsPop(track.id);
+      }
     });
     li.querySelector(".artist-link").addEventListener("click", (e) => e.stopPropagation());
     li.querySelector(".like-btn").addEventListener("click", (e) => {
@@ -634,6 +723,7 @@ function loadTrack(id, keepQueue, autoplay) {
   const track = trackById(id);
   if (!track) return;
   if (!keepQueue) queue = buildQueue();
+  if (!lyricsPop.hidden) closeLyricsPop();
   currentId = id;
   playStatTrackId = id;
   try { localStorage.setItem("jcarlos_last_track", id); } catch (err) {}
@@ -811,8 +901,18 @@ prevBtn.addEventListener("click", () => step(-1));
 nextBtn.addEventListener("click", () => step(1));
 
 if (lyricsBtn) {
-  lyricsBtn.addEventListener("click", () => {
-    if (currentId) location.href = "/lyrics.html?track=" + encodeURIComponent(currentId);
+  lyricsBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (currentId) toggleLyricsPop(currentId);
+  });
+}
+if (lyricsPop) {
+  lyricsPop.addEventListener("click", (e) => e.stopPropagation());
+}
+if (lyricsPopClose) {
+  lyricsPopClose.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeLyricsPop();
   });
 }
 
@@ -829,11 +929,13 @@ if (queuePop) {
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".queue-btn") && !e.target.closest(".row-menu")) closeRowMenus();
   if (!e.target.closest("#queuePop") && !e.target.closest("#queueListBtn") && Date.now() - queueDragEnd > 300) closeQueuePop();
+  if (!e.target.closest("#lyricsPop") && !e.target.closest("#lyricsBtn")) closeLyricsPop();
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeRowMenus();
     closeQueuePop();
+    closeLyricsPop();
   }
 });
 

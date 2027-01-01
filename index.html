@@ -123,7 +123,7 @@
       <button class="icon-btn" id="queueListBtn" type="button" aria-label="Queue" title="Queue" aria-haspopup="dialog" aria-expanded="false" aria-controls="queuePop">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 6h11v2H4zm0 5h11v2H4zm0 5h7v2H4zm12-6v8.5a2.5 2.5 0 1 1-2-2.45V8l5-1v2z"/></svg>
       </button>
-      <button class="icon-btn" id="lyricsBtn" type="button" aria-label="Lyrics" title="Lyrics">
+      <button class="icon-btn" id="lyricsBtn" type="button" aria-label="Lyrics" title="Lyrics" aria-haspopup="dialog" aria-expanded="false" aria-controls="lyricsPop">
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M4 5h16v2H4zm0 5h16v2H4zm0 5h10v2H4zm13 0v-3l4-1v5a2 2 0 1 1-1-1.7V12z"/></svg>
       </button>
       <button class="icon-btn" id="copyLinkBtn" type="button" aria-label="Copy link to this track" title="Copy link">
@@ -148,7 +148,24 @@
     </div>
   </div>
 
+  <div class="lyrics-pop" id="lyricsPop" role="dialog" aria-label="Lyrics" hidden>
+    <div class="lyrics-pop-head">
+      <span class="lyrics-pop-cover" id="lyricsPopCover" aria-hidden="true"></span>
+      <span class="lyrics-pop-main">
+        <span class="lyrics-pop-title" id="lyricsPopTitle">Lyrics</span>
+        <span class="lyrics-pop-artist" id="lyricsPopArtist"></span>
+      </span>
+      <button class="lyrics-pop-close" id="lyricsPopClose" type="button" aria-label="Close lyrics" title="Close">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z"/></svg>
+      </button>
+    </div>
+    <div class="lyrics-pop-body" id="lyricsPopBody">
+      <p class="lyrics-pop-note" id="lyricsPopNote">Loading lyrics…</p>
+      <p class="lyrics-pop-text" id="lyricsPopText" hidden></p>
+    </div>
+  </div>
+
   <script src="account.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
